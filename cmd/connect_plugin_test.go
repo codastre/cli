@@ -22,8 +22,13 @@ func fakeClaude(t *testing.T, found bool, failOn ...string) *[]string {
 	t.Helper()
 	var calls []string
 	t.Cleanup(func() { fakeMarketplaces = "[]" })
-	origRun, origLook := commandRunner, claudeLookPath
-	t.Cleanup(func() { commandRunner, claudeLookPath = origRun, origLook })
+	origRun, origLook, origNode := commandRunner, claudeLookPath, nodeLookPath
+	t.Cleanup(func() { commandRunner, claudeLookPath, nodeLookPath = origRun, origLook, origNode })
+	origManaged := managedSettingsPath
+	t.Cleanup(func() { managedSettingsPath = origManaged })
+	managedDir := t.TempDir()
+	managedSettingsPath = func() string { return filepath.Join(managedDir, "managed-settings.json") }
+	nodeLookPath = func() (string, error) { return "/usr/local/bin/node", nil }
 	claudeLookPath = func() (string, error) {
 		if !found {
 			return "", errors.New("not found")
@@ -132,6 +137,50 @@ func TestInstallClaudePluginFailureFallsBackToCommands(t *testing.T) {
 	}
 }
 
+func TestInstallClaudePluginWarnsWithoutNode(t *testing.T) {
+	srv := integrationsDiscoveryServer(t)
+	defer srv.Close()
+	fakeClaude(t, true)
+	nodeLookPath = func() (string, error) { return "", errors.New("not found") }
+
+	got := runInstall(t, srv.URL)
+	if !strings.Contains(got, "Installed plugin") || !strings.Contains(got, "warning: `node` not found") {
+		t.Fatalf("want install + node warning:\n%s", got)
+	}
+}
+
+func TestNodeInstallCommands(t *testing.T) {
+	cases := []struct {
+		goos, goarch string
+		brew         bool
+		want         string
+	}{
+		{"darwin", "arm64", true, "brew install node"},
+		{"darwin", "amd64", true, "brew install node"},
+		{"darwin", "arm64", false, "open https://nodejs.org/en/download"},
+		{"windows", "amd64", false, "winget install OpenJS.NodeJS.LTS"},
+		{"linux", "amd64", false, "sudo apt-get install -y nodejs || sudo dnf install -y nodejs"},
+	}
+	for _, c := range cases {
+		if got := nodeInstallCommands(c.goos, c.goarch, c.brew); got[0] != c.want {
+			t.Errorf("%s/%s brew=%v: got %q, want %q", c.goos, c.goarch, c.brew, got[0], c.want)
+		}
+	}
+	if got := nodeInstallCommands("darwin", "arm64", true); len(got) != 2 || !strings.Contains(got[1], "~/.zshrc") {
+		t.Errorf("apple silicon + brew should also put brew on the ~/.zshrc PATH: %q", got)
+	}
+}
+
+func TestInstallClaudePluginNoNodeWarningWhenNodePresent(t *testing.T) {
+	srv := integrationsDiscoveryServer(t)
+	defer srv.Close()
+	fakeClaude(t, true)
+
+	if got := runInstall(t, srv.URL); strings.Contains(got, "`node` not found") {
+		t.Fatalf("unexpected node warning:\n%s", got)
+	}
+}
+
 func TestInstallClaudePluginWithoutClaudeBinary(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -202,9 +251,12 @@ func TestConnectClaudeLeavesMCPEntryToThePlugin(t *testing.T) {
 			t.Fatalf("%s still has a codastre entry; the plugin provides it:\n%s", p, out)
 		}
 	}
-	for _, want := range []string{"no separate entry written", "always uses the local proxy"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("missing %q:\n%s", want, out)
+	if !strings.Contains(out, "no separate entry written") {
+		t.Fatalf("missing the plugin note:\n%s", out)
+	}
+	for _, stale := range []string{"always uses the local proxy", "launch your agent from inside the repository"} {
+		if strings.Contains(out, stale) {
+			t.Fatalf("outdated hint %q still printed:\n%s", stale, out)
 		}
 	}
 }
@@ -228,5 +280,116 @@ func TestConnectClaudeWritesEntryWhenPluginInstallFails(t *testing.T) {
 	}
 	if strings.Contains(out, "alongside the plugin") {
 		t.Fatalf("no plugin installed, yet printed the duplicate note:\n%s", out)
+	}
+}
+
+func TestInstallClaudePluginRefreshesAMarketplaceDeclaredInSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	writeTestFile(t, filepath.Join(home, ".claude", "settings.json"),
+		`{"extraKnownMarketplaces":{"acme-plugins":{"source":{"source":"git","url":"git@github.com:acme-private/ai-marketplace.git"}}}}`)
+	srv := integrationsDiscoveryServer(t)
+	defer srv.Close()
+	calls := fakeClaude(t, true)
+
+	runInstall(t, srv.URL)
+
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "plugin marketplace update acme-plugins") || strings.Contains(joined, "plugin marketplace add") {
+		t.Fatalf("a marketplace declared in settings must be refreshed, not re-added:\n%s", joined)
+	}
+}
+
+func TestInstallClaudePluginWarnsWhenDiscoveryFails(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	calls := fakeClaude(t, true)
+
+	got := runInstall(t, srv.URL)
+
+	if !strings.Contains(got, "warning: could not reach") || !strings.Contains(strings.Join(*calls, "\n"), "codastre/integrations") {
+		t.Fatalf("want a visible fallback to the public marketplace:\n%s\ncalls: %v", got, *calls)
+	}
+}
+
+func TestInstallClaudePluginRefreshesAMarketplaceDeclaredInManagedSettings(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := integrationsDiscoveryServer(t)
+	defer srv.Close()
+	calls := fakeClaude(t, true)
+	writeTestFile(t, managedSettingsPath(),
+		`{"extraKnownMarketplaces":{"acme-plugins":{"source":{"source":"github","repo":"acme-private/ai-marketplace"}}}}`)
+
+	runInstall(t, srv.URL)
+
+	joined := strings.Join(*calls, "\n")
+	if !strings.Contains(joined, "plugin marketplace update acme-plugins") || strings.Contains(joined, "plugin marketplace add") {
+		t.Fatalf("a marketplace declared in managed settings must be refreshed, not re-added:\n%s", joined)
+	}
+}
+
+func TestInstallClaudePluginFallbackSkipsAddForAKnownMarketplace(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := integrationsDiscoveryServer(t)
+	defer srv.Close()
+	fakeClaude(t, true, "plugin install")
+	fakeMarketplaces = `[{"name":"acme-plugins"}]`
+
+	got := runInstall(t, srv.URL)
+
+	if strings.Contains(got, "claude plugin marketplace add") || !strings.Contains(got, "claude plugin install codastre@acme-plugins") {
+		t.Fatalf("a known marketplace must not be re-added in the manual commands:\n%s", got)
+	}
+}
+
+func TestInstallClaudePluginRetriesInTheTerminalWhenClaudeNeedsOne(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := integrationsDiscoveryServer(t)
+	defer srv.Close()
+	calls := fakeClaude(t, true)
+	captured := commandRunner
+	wrapperAnswered := false
+	commandRunner = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if !wrapperAnswered && strings.Join(args, " ") == "plugin install codastre@acme-plugins --scope user" {
+			_, _ = captured(ctx, name, args...)
+			return []byte("Error: IO error: not a terminal"), errors.New("exit status 1")
+		}
+		return captured(ctx, name, args...)
+	}
+	origInteractive := interactiveRunner
+	t.Cleanup(func() { interactiveRunner = origInteractive })
+	var interactive []string
+	interactiveRunner = func(ctx context.Context, _ string, args ...string) error {
+		if _, hasDeadline := ctx.Deadline(); hasDeadline {
+			t.Errorf("the terminal question must wait for the user with no timeout")
+		}
+		interactive = append(interactive, strings.Join(args, " "))
+		wrapperAnswered = true
+		return errors.New("EINVAL: invalid argument, kqueue")
+	}
+
+	got := runInstall(t, srv.URL)
+
+	if len(interactive) != 1 || interactive[0] != "--version" || !strings.Contains(got, "Installed plugin") {
+		t.Fatalf("want one retry in the terminal and a successful install; calls=%q interactive=%q out:\n%s",
+			*calls, interactive, got)
+	}
+}
+
+func TestClaudeWrapperNameDetectsTheEdgeeShim(t *testing.T) {
+	dir := t.TempDir()
+	shim := filepath.Join(dir, "claude")
+	writeTestFile(t, shim, "#!/usr/bin/env bash\nexec edgee launch claude -- \"$@\"\n")
+	plain := filepath.Join(dir, "claude-plain")
+	writeTestFile(t, plain, "#!/usr/bin/env node\n")
+
+	if got := claudeWrapperName(shim); got != "Edgee" {
+		t.Fatalf("claudeWrapperName(edgee shim) = %q, want Edgee", got)
+	}
+	if got := claudeWrapperName(plain); got != "" {
+		t.Fatalf("claudeWrapperName(plain claude) = %q, want empty", got)
 	}
 }

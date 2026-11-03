@@ -46,12 +46,15 @@ var checkoutListCmd = &cobra.Command{
 	RunE:    runCheckoutList,
 }
 
-var checkoutAddCmd = &cobra.Command{
-	Use:   "add [dir...]",
-	Short: "Register one or more clones (default: the current repo)",
-	Long: "Register each directory's repo. With no argument, registers the current\n" +
-		"repository. Each directory must be a git clone with an 'origin' remote.",
-	RunE: runCheckoutAdd,
+var checkoutSetCmd = &cobra.Command{
+	Use:     "set [dir...]",
+	Aliases: []string{"add"},
+	Short:   "Point each repo at a local clone (default: the current repo)",
+	Long: "Register each directory's repo, replacing any directory already set for it.\n" +
+		"With no argument, uses the current repository. Each directory must be a git\n" +
+		"clone with an 'origin' remote; a linked worktree is accepted when named\n" +
+		"explicitly, and a bare repository resolves to its default-branch worktree.",
+	RunE: runCheckoutSet,
 }
 
 var checkoutScanCmd = &cobra.Command{
@@ -90,7 +93,7 @@ func init() {
 	checkoutScanCmd.Flags().BoolVar(&checkoutScanDryRun, "dry-run", false,
 		"Report what would be registered without writing the registry")
 
-	checkoutCmd.AddCommand(checkoutListCmd, checkoutAddCmd, checkoutScanCmd,
+	checkoutCmd.AddCommand(checkoutListCmd, checkoutSetCmd, checkoutScanCmd,
 		checkoutRemoveCmd, checkoutPruneCmd)
 	rootCmd.AddCommand(checkoutCmd)
 }
@@ -117,6 +120,9 @@ func runCheckoutList(cmd *cobra.Command, _ []string) error {
 		note := ""
 		if !dirMatchesRepo(entries[u], u) {
 			note = "\tstale — run `codastre checkout prune`"
+			if isBareRepo(entries[u]) {
+				note = "\tbare repo, no files — rescan its parent with `codastre checkout scan`"
+			}
 			stale++
 		}
 		fmt.Fprintf(tw, "%s\t%s%s\n", u, displayPath(entries[u]), note)
@@ -133,14 +139,16 @@ func runCheckoutList(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-func runCheckoutAdd(cmd *cobra.Command, args []string) error {
+func runCheckoutSet(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		args = []string{"."}
 	}
 	out := cmd.OutOrStdout()
 	added := 0
 	for _, dir := range args {
-		root, url, err := repoAt(dir)
+		// The user named this directory, so a linked worktree is what they mean:
+		// unlike scan, there is no main clone it could be shadowing by accident.
+		root, url, err := resolveRepo(dir, true)
 		if err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "skipped %s: %v\n", dir, err)
 			continue
@@ -255,8 +263,7 @@ func runCheckoutRemove(cmd *cobra.Command, args []string) error {
 	// Accept either form the user has in hand: the repo URL as `list` prints it,
 	// or the directory they know it by.
 	url := target
-	if _, _, err := repoAt(target); err == nil {
-		_, resolved, _ := repoAt(target)
+	if _, resolved, err := resolveRepo(target, true); err == nil {
 		url = resolved
 	} else if norm, nErr := git.Normalize(target); nErr == nil {
 		url = norm
@@ -292,6 +299,8 @@ func runCheckoutPrune(cmd *cobra.Command, _ []string) error {
 		reason := "origin no longer matches"
 		if _, err := os.Stat(entries[u]); err != nil {
 			reason = "directory is gone"
+		} else if isBareRepo(entries[u]) {
+			reason = "bare repository, rescan to use its worktree"
 		}
 		if _, err := checkouts.Forget(u); err != nil {
 			return fmt.Errorf("update registry: %w", err)
@@ -387,12 +396,19 @@ func walk(dir string, depth int, out *[]foundRepo) {
 	}
 }
 
-// repoAt reports the git root and normalized origin URL of dir. It requires dir
-// itself to be the top of the clone — walking up would make a scan attribute
+// repoAt reports the checkout root and normalized origin URL of dir. It requires
+// dir itself to be the top of the clone — walking up would make a scan attribute
 // every plain subdirectory to its enclosing repo. Linked worktrees (.git as a
 // file) are rejected: they share an origin with the main clone, so registering
-// one would shadow the real checkout.
+// one would shadow the real checkout. A bare repository resolves to one of its
+// worktrees (see checkout_worktree.go), since it has no files of its own.
 func repoAt(dir string) (root, url string, err error) {
+	return resolveRepo(dir, false)
+}
+
+// resolveRepo is repoAt with linked worktrees optionally accepted, for when the
+// user named the directory explicitly.
+func resolveRepo(dir string, allowLinked bool) (root, url string, err error) {
 	abs, err := filepath.Abs(expandHome(dir))
 	if err != nil {
 		return "", "", err
@@ -401,8 +417,15 @@ func repoAt(dir string) (root, url string, err error) {
 	if err != nil {
 		return "", "", errNotARepo
 	}
-	if !info.IsDir() {
-		return "", "", fmt.Errorf("linked worktree or submodule, not a main clone")
+	root = abs
+	switch {
+	case isBareRepo(abs):
+		if root, err = bareWorktree(abs); err != nil {
+			return "", "", err
+		}
+	case !info.IsDir() && !allowLinked:
+		return "", "", fmt.Errorf("linked worktree or submodule, not a main clone " +
+			"(use `codastre checkout set <dir>` to register it anyway)")
 	}
 	remote, err := getRemoteURL(abs)
 	if err != nil {
@@ -412,7 +435,7 @@ func repoAt(dir string) (root, url string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("unrecognized remote URL %q", remote)
 	}
-	return abs, norm, nil
+	return root, norm, nil
 }
 
 // expandHome resolves a leading ~ so shell-quoted paths still work.
@@ -444,7 +467,7 @@ func countLabel(n int, noun string) string {
 }
 
 // hintCheckouts nudges toward `checkout scan` when the registry is empty, and
-// toward `checkout add` when the CWD repo specifically is missing. Written to
+// toward `checkout set` when the CWD repo specifically is missing. Written to
 // the given writer by `login` and `doctor` so setup ends with search that
 // returns code, not just file names.
 func hintCheckouts(w io.Writer) {
@@ -463,7 +486,7 @@ func hintCheckouts(w io.Writer) {
 	if _, url, err := repoAt("."); err == nil {
 		if _, ok := entries[url]; !ok {
 			fmt.Fprintf(w, "\nThis repo (%s) is not registered — its results will have no\n"+
-				"snippets. Add it with:\n  codastre checkout add\n", url)
+				"snippets. Add it with:\n  codastre checkout set\n", url)
 		}
 	}
 }

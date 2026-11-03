@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -46,22 +47,14 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 	findings = append(findings, finding{label: "server reachable", ok: serverOK, detail: serverDetail})
 
 	// 2. Auth validity.
-	host := extractHost(doctorServerURL)
 	store, isFallback, storeErr := keychain.Open()
 	var apiKey string
 	if storeErr != nil {
 		findings = append(findings, finding{label: "auth", ok: false, detail: storeErr.Error()})
 	} else {
-		var keyErr error
-		apiKey, keyErr = store.GetAPIKey(host)
-		if keyErr != nil {
-			findings = append(findings, finding{label: "auth", ok: false, detail: "no API key — run `codastre login`"})
-		} else if serverOK {
-			authOK, authDetail := checkAuth(doctorServerURL, apiKey)
-			findings = append(findings, finding{label: "auth", ok: authOK, detail: authDetail})
-		} else {
-			findings = append(findings, finding{label: "auth", ok: false, detail: "skipped (server unreachable)"})
-		}
+		var auth finding
+		auth, apiKey = authFinding(doctorServerURL, serverSource(cmd), serverOK, store)
+		findings = append(findings, auth)
 	}
 
 	// 2b. GitHub App availability (advisory): one-click private/org connect needs a
@@ -150,7 +143,7 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 		ok := true
 		if _, url, err := repoAt("."); err == nil {
 			if _, known := registered[url]; !known {
-				detail += "; this repo is not one of them — run `codastre checkout add`"
+				detail += "; this repo is not one of them — run `codastre checkout set`"
 				ok = false
 			}
 		}
@@ -162,6 +155,16 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 		findings = append(findings, finding{label: "git", ok: false, detail: "git not found"})
 	} else {
 		findings = append(findings, finding{label: "git", ok: true, detail: strings.TrimSpace(string(out))})
+	}
+
+	// 5b. Node.js (warning): the plugin's hooks run through `node`.
+	if nodePath, err := nodeLookPath(); err != nil {
+		_, brewErr := brewLookPath()
+		fix := strings.Join(nodeInstallCommands(runtime.GOOS, runtime.GOARCH, brewErr == nil), " && ")
+		findings = append(findings, finding{label: "node", ok: false, warning: true,
+			detail: "not on PATH — the plugin's hooks need it; fix: " + fix})
+	} else {
+		findings = append(findings, finding{label: "node", ok: true, detail: nodePath})
 	}
 
 	// 6. Shallow clone (warning, not error).
@@ -204,6 +207,11 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 	// 7. Index lag (advisory, search-effectiveness C): how far HEAD is past the
 	// indexed base, and whether an overlay covers it.
 	findings = append(findings, checkIndexLag(doctorServerURL, apiKey, repoRoot))
+
+	// 8. The agent's MCP server: the plugin runs bare `codastre serve` from an
+	// app, which sees neither this shell's env nor its PATH. Everything above
+	// can pass while that process dies at startup.
+	findings = append(findings, checkMCPServe())
 
 	// Render and exit.
 	hasError, hasWarning := false, false

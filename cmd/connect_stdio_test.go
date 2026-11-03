@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func TestClaudeEntryHTTP(t *testing.T) {
 }
 
 func TestOpencodeEntryStdio(t *testing.T) {
-	e := opencodeEntry("http://srv/mcp", "http://srv", "k", true)
+	e := opencodeEntry("http://srv")
 	if e["type"] != "local" {
 		t.Fatalf("type = %v, want local", e["type"])
 	}
@@ -59,13 +60,6 @@ func TestOpencodeEntryStdio(t *testing.T) {
 	}
 	if e["enabled"] != true {
 		t.Fatalf("enabled = %v, want true", e["enabled"])
-	}
-}
-
-func TestOpencodeEntryHTTP(t *testing.T) {
-	e := opencodeEntry("http://srv/mcp", "http://srv", "k", false)
-	if e["type"] != "remote" {
-		t.Fatalf("type = %v, want remote", e["type"])
 	}
 }
 
@@ -141,8 +135,14 @@ func TestConnectCodexStdioWritesSection(t *testing.T) {
 func TestConnectOpencodeStdioWritesLocalEntry(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("OPENCODE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	originalNoPlugin, originalLookPath := connectNoPlugin, opencodeLookPath
+	t.Cleanup(func() { connectNoPlugin, opencodeLookPath = originalNoPlugin, originalLookPath })
+	connectNoPlugin = true
+	opencodeLookPath = func() (string, error) { return "", errors.New("not found") }
 
-	if err := connectOpencode(newTestCmd(), "codastre", "http://srv/mcp", "http://srv", "k", true); err != nil {
+	if err := connectOpencode(newTestCmd(), "codastre", "http://srv"); err != nil {
 		t.Fatalf("connectOpencode: %v", err)
 	}
 

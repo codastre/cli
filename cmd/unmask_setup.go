@@ -184,9 +184,12 @@ func locateCheckout(warnW io.Writer, repoPath, repoURL string) string {
 
 // dirMatchesRepo reports whether dir is a git checkout whose origin normalizes to
 // repoURL — guards against a stale registry entry or a wrong --repo-path.
+//
+// A bare repository never matches: it has no working tree to read or enumerate,
+// so treating it as valid would keep a scan from replacing it with a worktree.
 func dirMatchesRepo(dir, repoURL string) bool {
 	root, err := findGitRoot(dir)
-	if err != nil {
+	if err != nil || isBareRepo(root) {
 		return false
 	}
 	remote, err := getRemoteURL(root)

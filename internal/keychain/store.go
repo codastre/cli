@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/99designs/keyring"
 )
@@ -113,6 +115,34 @@ func (s *Store) GetAPIKey(serverHost string) (string, error) {
 		return "", err
 	}
 	return string(item.Data), nil
+}
+
+// APIKeyHosts lists the server hosts that have an API key stored, sorted. Mask
+// keys share the keyring but are namespaced "<host>/<repo>/<rev>", so an item
+// whose key has no "/" is an API key. Listing reads item names only, never the
+// secrets, so it does not trigger a keychain access prompt.
+func (s *Store) APIKeyHosts() ([]string, error) {
+	seen := map[string]bool{}
+	for _, ring := range []keyring.Keyring{s.ring, s.leftoverFileStore} {
+		if ring == nil {
+			continue
+		}
+		keys, err := ring.Keys()
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range keys {
+			if k != "" && !strings.Contains(k, "/") {
+				seen[k] = true
+			}
+		}
+	}
+	hosts := make([]string, 0, len(seen))
+	for h := range seen {
+		hosts = append(hosts, h)
+	}
+	sort.Strings(hosts)
+	return hosts, nil
 }
 
 // SetAPIKey stores the API key for a server host.

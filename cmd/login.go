@@ -115,21 +115,28 @@ func runLogin(cmd *cobra.Command, args []string) error {
 		if err := store.SetAPIKey(host, apiKey); err != nil {
 			return fmt.Errorf("store API key: %w", err)
 		}
-		// Remember the server so subsequent commands default to it — a
-		// self-hosted deployment is configured once, not per-invocation.
-		if err := config.SetServerURL(serverURL); err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not save server URL to config: %v\n", err)
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Logged in. API key stored for %s\n", host)
-		fmt.Fprintf(cmd.OutOrStdout(), "Server %s saved as default; other commands no longer need --server.\n", serverURL)
-		// Auth alone gives searchable results without source; the checkout
-		// registry is what makes them show code. Say so while the user is
-		// still in setup mode.
-		hintCheckouts(cmd.OutOrStdout())
-		return nil
+		return rememberServer(cmd.OutOrStdout(), serverURL, host)
 	}
 
 	return fmt.Errorf("authorization timed out")
+}
+
+// rememberServer records serverURL as the default once its key is stored, so
+// subsequent commands — and every app-launched `codastre serve`, which sees no
+// shell env — talk to it. A failed write is an error, not a warning: without
+// it those commands silently target the hosted server and report "no API key".
+func rememberServer(out io.Writer, serverURL, host string) error {
+	fmt.Fprintf(out, "Logged in. API key stored for %s\n", host)
+	if err := config.SetServerURL(serverURL); err != nil {
+		return fmt.Errorf("signed in, but %s was not saved as the default server, "+
+			"so `codastre serve` and other commands will not find this key: %w", serverURL, configDirError(err))
+	}
+	fmt.Fprintf(out, "Server %s saved as default; other commands no longer need --server.\n", serverURL)
+	// Auth alone gives searchable results without source; the checkout
+	// registry is what makes them show code. Say so while the user is
+	// still in setup mode.
+	hintCheckouts(out)
+	return nil
 }
 
 // pollToken polls the token endpoint once. Returns (apiKey, done, extraDelay, err).

@@ -16,6 +16,9 @@ var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Start the stdio MCP proxy (and HEAD watcher unless --no-watch)",
 	RunE:  runServe,
+	// A startup failure is read from an agent app's MCP log; a usage dump
+	// after it buries the one line that matters.
+	SilenceUsage: true,
 }
 
 var serveNoWatch bool
@@ -60,7 +63,8 @@ func runServe(cmd *cobra.Command, args []string) error {
 		if v := os.Getenv("CODASTRE_API_KEY"); v != "" {
 			apiKey = v
 		} else {
-			return fmt.Errorf("no API key for %s — run `codastre login` first: %w", host, err)
+			return fmt.Errorf("no API key for %s (server %s, %s) — run `codastre login` first: %w",
+				host, serveServerURL, serverSource(cmd), err)
 		}
 	}
 

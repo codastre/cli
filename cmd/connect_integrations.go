@@ -54,5 +54,5 @@ func printIntegrationHint(cmd *cobra.Command, target, serverURL string) {
 	fmt.Fprintf(cmd.OutOrStdout(), "\nOptional — the Codastre integration for Claude Code adds slash commands,\n"+
 		"skills that load themselves, and hooks that steer the agent to Codastre\n"+
 		"instead of grep. Published in %s. ", src.Label)
-	printIntegrationCommands(cmd, src)
+	printIntegrationCommands(cmd, src, marketplaceDeclaredInSettings(src.MarketplaceName))
 }

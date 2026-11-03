@@ -13,13 +13,17 @@ import (
 
 var connectCmd = &cobra.Command{
 	Use:   "connect <target>",
-	Short: "Register codastre as an MCP server in claude, codex, or opencode",
+	Short: "Register codastre as an MCP server in claude, codex, opencode, or pi",
 	Long: `Writes the MCP server config for the given AI coding tool.
 
   claude    — ~/.claude.json (user), ~/.claude/mcp_settings.json (local),
               or .mcp.json in CWD (project); controlled by --scope
   codex     — ~/.codex/config.toml
-  opencode  — ~/.config/opencode/opencode.json
+  opencode  — ~/.config/opencode/opencode.json (always the local proxy), plus
+              the Codastre skills and a section in ~/.config/opencode/AGENTS.md
+              ($OPENCODE_CONFIG_DIR wins)
+  pi        — ~/.pi/agent/mcp.json (always the local proxy), plus the Codastre
+              skills and a section in ~/.pi/agent/AGENTS.md
 
 Two connection modes:
 
@@ -51,6 +55,7 @@ var connectStdio bool
 var connectMaxSnippetLines int
 var connectNoSnippets bool
 var connectNoPlugin bool
+var connectNoInstructions bool
 
 func init() {
 	connectCmd.Flags().StringVar(&connectServerURL, "server", defaultServerURL(), "Server URL [$CODASTRE_SERVER]")
@@ -66,7 +71,9 @@ func init() {
 		"Bake `serve --no-snippets` into the generated stdio config (ranked locations only)")
 	connectCmd.Flags().BoolVar(&connectNoPlugin, "no-plugin", false,
 		"Don't install the Codastre Claude Code plugin (user scope); print the install commands instead."+
-			" Only applies to the 'claude' target.")
+			" For 'pi' and 'opencode', skip the skills.")
+	connectCmd.Flags().BoolVar(&connectNoInstructions, "no-instructions", false,
+		"Don't write the versioned Codastre instructions block (claude: ~/.claude/CLAUDE.md, pi and opencode: AGENTS.md)")
 	rootCmd.AddCommand(connectCmd)
 }
 
@@ -91,13 +98,15 @@ func runConnect(cmd *cobra.Command, args []string) error {
 
 	switch target {
 	case "claude":
-		return connectClaude(cmd, name, mcpURL, serverURL, apiKey, connectScope, connectStdio)
+		return connectClaudeWithInstructions(cmd, name, mcpURL, serverURL, apiKey)
 	case "codex":
 		return connectCodex(cmd, name, mcpURL, serverURL, apiKey, connectStdio)
 	case "opencode":
-		return connectOpencode(cmd, name, mcpURL, serverURL, apiKey, connectStdio)
+		return connectOpencode(cmd, name, serverURL)
+	case "pi":
+		return connectPi(cmd, name, serverURL)
 	default:
-		return fmt.Errorf("unknown target %q — valid targets: claude, codex, opencode", target)
+		return fmt.Errorf("unknown target %q — valid targets: claude, codex, opencode, pi", target)
 	}
 }
 
@@ -120,7 +129,7 @@ func connectClaude(cmd *cobra.Command, name, mcpURL, serverURL, apiKey, scope st
 
 	installed := !connectNoPlugin && installClaudePlugin(cmd, serverURL)
 	if installed && pluginEntrySuffices(serverURL) {
-		return useClaudePluginEntry(cmd, name, scope, path, stdio)
+		return useClaudePluginEntry(cmd, name, scope, path)
 	}
 
 	data, err := readJSONFile(path)
@@ -204,38 +213,6 @@ func connectCodex(cmd *cobra.Command, name, mcpURL, serverURL, apiKey string, st
 	return nil
 }
 
-// connectOpencode merges an MCP entry into ~/.config/opencode/opencode.json:
-// a "local" (command) entry in stdio mode, or a "remote" (url) entry otherwise.
-func connectOpencode(cmd *cobra.Command, name, mcpURL, serverURL, apiKey string, stdio bool) error {
-	path, err := opencodeConfigPath()
-	if err != nil {
-		return err
-	}
-	data, err := readJSONFile(path)
-	if err != nil {
-		return err
-	}
-
-	mcp, _ := data["mcp"].(map[string]any)
-	if mcp == nil {
-		mcp = map[string]any{}
-	}
-	_, existed := mcp[name]
-	mcp[name] = opencodeEntry(mcpURL, serverURL, apiKey, stdio)
-	data["mcp"] = mcp
-
-	if err := writeJSONFile(path, data); err != nil {
-		return err
-	}
-	verb := "Wrote"
-	if existed {
-		verb = "Updated"
-	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s MCP server %q → %s\n", verb, name, path)
-	printModeHint(cmd, stdio)
-	return nil
-}
-
 // ── config paths ──────────────────────────────────────────────────────────────
 
 // claudePathForScope returns the Claude config file path for the given scope.
@@ -266,14 +243,6 @@ func codexConfigPath() (string, error) {
 		return "", fmt.Errorf("home dir: %w", err)
 	}
 	return filepath.Join(home, ".codex", "config.toml"), nil
-}
-
-func opencodeConfigPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("home dir: %w", err)
-	}
-	return filepath.Join(home, ".config", "opencode", "opencode.json"), nil
 }
 
 // ── JSON helpers ──────────────────────────────────────────────────────────────

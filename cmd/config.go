@@ -19,7 +19,7 @@ func defaultServerURL() string {
 	if v, ok := config.ServerURL(); ok {
 		return v
 	}
-	return "https://api.codastre.com"
+	return hostedServerURL
 }
 
 // Snippet-hydration defaults for `serve`, resolved from the environment so they

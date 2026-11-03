@@ -69,22 +69,13 @@ func claudeEntry(mcpURL, serverURL, apiKey string, stdio bool) map[string]any {
 	}
 }
 
-// opencodeEntry builds the opencode mcp entry: a "local" command entry in stdio
-// mode (proxied through `codastre serve`), or a "remote" url entry otherwise.
-func opencodeEntry(mcpURL, serverURL, apiKey string, stdio bool) map[string]any {
-	if stdio {
-		return map[string]any{
-			"type":    "local",
-			"command": append([]string{codastreBinary()}, serveArgs(serverURL)...),
-			"enabled": true,
-		}
-	}
+// opencodeEntry builds the opencode mcp entry: always a "local" command entry
+// proxied through `codastre serve`, so no API key is written to opencode.json.
+func opencodeEntry(serverURL string) map[string]any {
 	return map[string]any{
-		"type": "remote",
-		"url":  mcpURL,
-		"headers": map[string]string{
-			"Authorization": "Bearer " + apiKey,
-		},
+		"type":    "local",
+		"command": append([]string{codastreBinary()}, serveArgs(serverURL)...),
+		"enabled": true,
 	}
 }
 
@@ -100,13 +91,9 @@ func codexStdioSection(name, serverURL string) string {
 		name, codastreBinary(), strings.Join(quoted, ", "))
 }
 
-// printModeHint writes a one-line reminder about what the chosen mode does, so
-// developers understand why a masked repo needs the stdio proxy.
+// printModeHint warns that direct HTTP returns masked path tokens for hmac repos.
 func printModeHint(cmd *cobra.Command, stdio bool) {
 	if stdio {
-		fmt.Fprintln(cmd.OutOrStdout(),
-			"\nLocal proxy: launch your agent from inside the repository so `codastre serve`\n"+
-				"can unmask paths, hydrate snippets, and auto-sync your branch.")
 		return
 	}
 	fmt.Fprintln(cmd.OutOrStdout(),
