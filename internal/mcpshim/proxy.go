@@ -262,7 +262,7 @@ func forwardMessage(cfg Config, body []byte, clientHeader string) ([]byte, error
 	// surfaces to the agent as a -32000 "failed to connect" error.
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
-	req.Header.Set("X-Codastre-Client", clientHeader)
+	clientheader.Stamp(req, clientHeader)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

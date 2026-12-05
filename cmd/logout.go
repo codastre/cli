@@ -77,7 +77,7 @@ func revokeServerKey(serverURL, apiKey string) error {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
@@ -100,7 +100,7 @@ func revokeServerKey(serverURL, apiKey string) error {
 		return err
 	}
 	delReq.Header.Set("Authorization", "Bearer "+apiKey)
-	delReq.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(delReq, clientheader.Value())
 	delResp, err := http.DefaultClient.Do(delReq)
 	if err != nil {
 		return err

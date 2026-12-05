@@ -171,3 +171,31 @@ func TestRunOverrideWinsOverSniffedInitialize(t *testing.T) {
 		t.Fatalf("X-Codastre-Client = %q, want the override", got)
 	}
 }
+
+func TestRunSendsTheCliVersionEvenWhenAnOverrideNamesTheClient(t *testing.T) {
+	clientheader.SetOverride("claude-code-plugin/0.2.2")
+	t.Cleanup(func() { clientheader.SetOverride("") })
+
+	var client, cli string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		client = r.Header.Get(clientheader.ClientHeader)
+		cli = r.Header.Get(clientheader.CliHeader)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
+	}))
+	defer srv.Close()
+
+	cfg := Config{ServerURL: srv.URL, APIKey: "test-key"}
+	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n")
+	var out strings.Builder
+	if err := Run(cfg, in, &out); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if client != "claude-code-plugin/0.2.2" {
+		t.Fatalf("%s = %q, want the override", clientheader.ClientHeader, client)
+	}
+	if cli != clientheader.CliVersion() {
+		t.Fatalf("%s = %q, want %q", clientheader.CliHeader, cli, clientheader.CliVersion())
+	}
+}

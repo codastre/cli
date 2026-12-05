@@ -204,7 +204,7 @@ func getRaw(u, apiKey string) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, 0, err

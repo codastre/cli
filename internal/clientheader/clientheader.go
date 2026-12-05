@@ -6,13 +6,22 @@
 // override once at startup and calls SetOverride; internal/mcpclient,
 // internal/mcpshim, and internal/unmask read it back via Value/Override without
 // importing cmd, keeping the dependency rule intact (imports flow inward only —
-// CLAUDE.md's hexagonal-architecture section).
+// AGENTS.md's hexagonal-architecture section).
 //
 // TRUST MODEL: like the header itself, this is self-asserted attribution
 // telemetry only. It must never gate a request or influence its outcome.
 package clientheader
 
-import "github.com/codastre/cli/internal/buildinfo"
+import (
+	"net/http"
+
+	"github.com/codastre/cli/internal/buildinfo"
+)
+
+const (
+	ClientHeader = "X-Codastre-Client"
+	CliHeader    = "X-Codastre-Cli"
+)
 
 var override string
 
@@ -38,6 +47,15 @@ func Value() string {
 	if override != "" {
 		return override
 	}
+	return "codastre-cli/" + CliVersion()
+}
+
+func CliVersion() string {
 	v, _, _ := buildinfo.Resolve()
-	return "codastre-cli/" + v
+	return v
+}
+
+func Stamp(req *http.Request, client string) {
+	req.Header.Set(ClientHeader, client)
+	req.Header.Set(CliHeader, CliVersion())
 }

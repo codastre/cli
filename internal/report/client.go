@@ -102,7 +102,7 @@ func (c *Client) do(ctx context.Context, method, path string, payload []byte) ([
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -74,7 +74,7 @@ func FetchServer(ctx context.Context, serverURL, apiKey, window string) (ServerS
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

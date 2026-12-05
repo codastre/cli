@@ -30,7 +30,7 @@ func discover(ctx context.Context, serverURL string) *serverDiscovery {
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
 	if err != nil {
 		return nil

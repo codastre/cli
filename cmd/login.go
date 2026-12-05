@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/codastre/cli/internal/clientheader"
 	"github.com/codastre/cli/internal/config"
 	"github.com/codastre/cli/internal/keychain"
 	"github.com/spf13/cobra"
@@ -65,7 +66,13 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("encode device request: %w", err)
 	}
-	resp, err := http.Post(serverURL+"/v1/auth/device", "application/json", bytes.NewReader(reqBody))
+	req, err := http.NewRequest(http.MethodPost, serverURL+"/v1/auth/device", bytes.NewReader(reqBody))
+	if err != nil {
+		return fmt.Errorf("device code request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	clientheader.Stamp(req, clientheader.Value())
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("device code request: %w", err)
 	}
@@ -142,7 +149,12 @@ func rememberServer(out io.Writer, serverURL, host string) error {
 // pollToken polls the token endpoint once. Returns (apiKey, done, extraDelay, err).
 func pollToken(serverURL, deviceCode string) (string, bool, time.Duration, error) {
 	u := serverURL + "/v1/auth/device/token?device_code=" + url.QueryEscape(deviceCode)
-	resp, err := http.Get(u)
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return "", false, 0, fmt.Errorf("poll token: %w", err)
+	}
+	clientheader.Stamp(req, clientheader.Value())
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", false, 0, fmt.Errorf("poll token: %w", err)
 	}

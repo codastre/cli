@@ -1,6 +1,8 @@
 package clientheader
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -26,5 +28,18 @@ func TestSetOverrideWinsOverFallback(t *testing.T) {
 	}
 	if got := Value(); got != "claude-code/1.2.3" {
 		t.Fatalf("Value() = %q, want the override untouched", got)
+	}
+}
+
+func TestStampSetsTheClientAndTheCliVersion(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	Stamp(req, "opencode/2.2.7")
+
+	if got := req.Header.Get(ClientHeader); got != "opencode/2.2.7" {
+		t.Fatalf("%s = %q, want the client passed in", ClientHeader, got)
+	}
+	if got := req.Header.Get(CliHeader); got == "" || got != CliVersion() {
+		t.Fatalf("%s = %q, want %q", CliHeader, got, CliVersion())
 	}
 }
