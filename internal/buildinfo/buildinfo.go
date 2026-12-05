@@ -3,7 +3,7 @@
 // A leaf package rather than living in cmd: internal/clientheader needs the
 // CLI's version to build the "codastre-cli/<version>" attribution fallback
 // (client-attribution-plan.md §8a), and internal packages may not import cmd
-// (dependency rule — CLAUDE.md's hexagonal-architecture section).
+// (dependency rule — AGENTS.md's hexagonal-architecture section).
 package buildinfo
 
 import (
