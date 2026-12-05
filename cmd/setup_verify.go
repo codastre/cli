@@ -34,9 +34,13 @@ var shownOnlyWhenFailing = map[string]bool{
 	"usage tracking":       true,
 	"otel content logging": true,
 	"shallow clone":        true,
+	staleServeLabel:        true,
 }
 
-const notInARepo = "not in a git repository"
+const (
+	notInARepo       = "not in a git repository"
+	repoWithNoRemote = "no remote 'origin' configured"
+)
 
 func setupVerify(p *prompter) error {
 	exe, err := os.Executable()
@@ -76,7 +80,7 @@ func parseDoctor(report string) []doctorFinding {
 }
 
 func verifyLine(st setupStyle, finding doctorFinding) (line string, isFailure bool) {
-	if strings.Contains(finding.detail, notInARepo) {
+	if strings.Contains(finding.detail, notInARepo) || strings.Contains(finding.detail, repoWithNoRemote) {
 		return "", false
 	}
 	if finding.status == "ok" && shownOnlyWhenFailing[finding.label] {

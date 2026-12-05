@@ -14,6 +14,21 @@ var hintsSetupAlreadyCovers = []droppedHint{
 	{"No local checkouts registered yet", 3},
 	{"This repo (", 3},
 	{"Local proxy: launch your agent from inside the repository", 2},
+	{"Installing the Codastre plugin for Claude Code", 1},
+	{"Installed plugin codastre@", 2},
+	{"The plugin registers its own `codastre serve`", 1},
+	{"Installed ", 1},
+	{"Added Codastre instructions", 1},
+	{"Updated Codastre instructions", 1},
+	{"Codastre instructions v", 1},
+	{"Wrote MCP server", 1},
+	{"Updated MCP server", 1},
+	{"Reloaded opencode's background service", 1},
+	{"Start a new opencode session", 1},
+	{"Run `opencode reload`", 1},
+	{"Restart pi (or run /reload", 1},
+	{"Update: re-run this command", 1},
+	{"Undo: ", 1},
 }
 
 type hintFilter struct {

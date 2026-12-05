@@ -96,17 +96,25 @@ func printNodeMissing(w io.Writer) {
 
 // pluginInstallArgs returns the two `claude plugin` invocations that install the
 // Codastre integration at user scope (every project on this machine).
+func claudePluginScope() string {
+	if connectDir != "" {
+		return "local"
+	}
+	return "user"
+}
+
 func pluginInstallArgs(src integrationsSource) [][]string {
 	return [][]string{
 		{"plugin", "marketplace", "add", src.Source},
-		{"plugin", "install", "codastre@" + src.MarketplaceName, "--scope", "user"},
+		{"plugin", "install", "codastre@" + src.MarketplaceName, "--scope", claudePluginScope()},
 	}
 }
 
 // installClaudePlugin installs the Codastre integration for Claude Code through
-// its plugin marketplace and reports whether it did. Best-effort: any failure
-// (no `claude` on PATH, offline, marketplace error) degrades to printing the
-// manual commands rather than failing the connect, which then writes its own entry.
+// its plugin marketplace and reports whether it did. Without `claude` on PATH it
+// uses the one Claude Code Desktop bundles (claude_desktop.go). Best-effort: any
+// failure (no `claude` at all, offline, marketplace error) degrades to printing
+// the manual commands rather than failing the connect, which then writes its own entry.
 func installClaudePlugin(cmd *cobra.Command, serverURL string) bool {
 	out := cmd.OutOrStdout()
 	discovery := discoverWithRetry(cmd, serverURL)
@@ -116,13 +124,19 @@ func installClaudePlugin(cmd *cobra.Command, serverURL string) bool {
 	}
 	src := resolveIntegrationsSource(discovery)
 
-	bin, err := claudeLookPath()
+	bin, desktop, err := resolveClaudeBinary()
 	if err != nil {
+		if claudeDesktopInstalled() {
+			fmt.Fprintf(out, "\nThe Claude app hasn't downloaded Claude Code yet — open its Code tab once, then re-run this.")
+		}
 		fmt.Fprintf(out, "\n`claude` not found on PATH — skipped installing the Codastre plugin.\n")
 		printIntegrationCommands(cmd, src, marketplaceDeclaredInSettings(src.MarketplaceName))
 		return false
 	}
 
+	if desktop {
+		fmt.Fprintf(out, "\nNo `claude` on PATH — using the one Claude Code Desktop bundles (%s).", displayPath(bin))
+	}
 	fmt.Fprintf(out, "\nInstalling the Codastre plugin for Claude Code (from %s)…\n", src.Label)
 	// The marketplace may already be on this machine — a company marketplace is
 	// usually shared by several plugins. Refresh it rather than re-adding, so the
@@ -142,10 +156,13 @@ func installClaudePlugin(cmd *cobra.Command, serverURL string) bool {
 			fmt.Fprintf(out, "  %s\n", strings.ReplaceAll(msg, "\n", "\n  "))
 		}
 		printIntegrationCommands(cmd, src, marketplaceKnown)
+		if desktop {
+			fmt.Fprintf(out, "\n(with Claude Code Desktop, `claude` is %q)\n", bin)
+		}
 		return false
 	}
-	fmt.Fprintf(out, "Installed plugin codastre@%s (user scope). Restart Claude Code to load it.\n"+
-		"Skip this next time with --no-plugin.\n", src.MarketplaceName)
+	fmt.Fprintf(out, "Installed plugin codastre@%s (%s scope). Restart Claude Code to load it.\n"+
+		"Skip this next time with --no-plugin.\n", src.MarketplaceName, claudePluginScope())
 	if _, err := nodeLookPath(); err != nil {
 		printNodeMissing(out)
 	}

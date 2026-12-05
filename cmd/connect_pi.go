@@ -30,7 +30,7 @@ var gitCloneShallow = func(ctx context.Context, repoURL, dir string) error {
 
 func connectPi(cmd *cobra.Command, name, serverURL string) error {
 	out := cmd.OutOrStdout()
-	agentDir, err := piAgentDir()
+	agentDir, instructionsFile, err := piInstallLocation()
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func connectPi(cmd *cobra.Command, name, serverURL string) error {
 	fmt.Fprintf(out, "%s MCP server %q → %s\n", verb, name, mcpPath)
 
 	if !connectNoInstructions {
-		result, err := writeInstructions(piContextFilePath(agentDir))
+		result, err := writeInstructions(instructionsFile)
 		if err != nil {
 			return err
 		}
@@ -62,6 +62,20 @@ func connectPi(cmd *cobra.Command, name, serverURL string) error {
 	installCodastreSkills(cmd, filepath.Join(agentDir, "skills"), serverURL)
 	printPiNextSteps(out)
 	return nil
+}
+
+func piInstallLocation() (agentDir, instructionsFile string, err error) {
+	folder, err := installFolder()
+	if err != nil {
+		return "", "", err
+	}
+	if folder != "" {
+		return filepath.Join(folder, piFolderAgentDir), filepath.Join(folder, piFolderInstructions), nil
+	}
+	if agentDir, err = piAgentDir(); err != nil {
+		return "", "", err
+	}
+	return agentDir, piContextFilePath(agentDir), nil
 }
 
 func piAgentDir() (string, error) {

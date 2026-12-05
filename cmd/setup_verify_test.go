@@ -65,7 +65,32 @@ func TestHintFilterDropsHintsSetupCovers(t *testing.T) {
 	f.Write([]byte("Installed plugin codastre@x.\n\nLocal proxy: launch your agent from inside the repository so `codastre serve`\ncan unmask paths, hydrate snippets, and auto-sync your branch.\n"))
 	f.Write([]byte("Open:  https://example/connect"))
 
-	if want := "Logged in. API key stored for x\nInstalled plugin codastre@x.\nOpen:  https://example/connect"; out.String() != want {
+	if want := "Logged in. API key stored for x\nOpen:  https://example/connect"; out.String() != want {
 		t.Fatalf("got %q\nwant %q", out.String(), want)
+	}
+}
+
+func TestHintFilterDropsRoutineConnectLinesButKeepsWarnings(t *testing.T) {
+	out := &bytes.Buffer{}
+	f := &hintFilter{w: out}
+	f.Write([]byte("\nInstalling the Codastre plugin for Claude Code (from the Acme AI Marketplace)…\n" +
+		"Installed plugin codastre@acme (local scope). Restart Claude Code to load it.\n" +
+		"Skip this next time with --no-plugin.\n" +
+		"The plugin registers its own `codastre serve` MCP server; no separate entry written.\n" +
+		"warning: `claude plugin install` failed: exit 1\n" +
+		"Added Codastre instructions v3 to /x/.claude/rules/codastre.md\n"))
+
+	if want := "warning: `claude plugin install` failed: exit 1\n"; out.String() != want {
+		t.Fatalf("got %q\nwant %q", out.String(), want)
+	}
+}
+
+func TestVerifyIgnoresARepoWithNoRemote(t *testing.T) {
+	findings := parseDoctor("[err ] repo  no remote 'origin' configured\n")
+	if len(findings) != 1 {
+		t.Fatalf("want one finding, got %+v", findings)
+	}
+	if line, isFailure := verifyLine(setupStyle{}, findings[0]); line != "" || isFailure {
+		t.Fatalf("a repo with no remote should not fail setup, got %q", line)
 	}
 }

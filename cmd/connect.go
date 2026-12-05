@@ -22,6 +22,11 @@ var connectCmd = &cobra.Command{
   opencode  — ~/.config/opencode/opencode.json (always the local proxy), plus
               the Codastre skills and a section in ~/.config/opencode/AGENTS.md
               ($OPENCODE_CONFIG_DIR wins)
+
+--dir <folder> installs for that folder only, for every target: the agent gets
+Codastre only in sessions started in that exact folder. The files go inside the
+folder (claude: plugin at local scope and .claude/rules/codastre.md; codex:
+.codex/config.toml; opencode: .opencode/; pi: .pi/) and are kept out of git.
   pi        — ~/.pi/agent/mcp.json (always the local proxy), plus the Codastre
               skills and a section in ~/.pi/agent/AGENTS.md
 
@@ -43,6 +48,10 @@ writes no entry of its own (and removes a stale one) unless --server or a
 snippet flag needs one. Pass --no-plugin to skip the plugin, write the entry,
 and get the install commands instead.
 
+Claude Code Desktop (the Claude app's Code tab) needs no 'claude' on PATH:
+connect runs the Claude Code the app bundles (open the Code tab once so the app
+downloads it).
+
 The API key is read from the OS keychain; run 'codastre login' first.`,
 	Args: cobra.ExactArgs(1),
 	RunE: runConnect,
@@ -56,6 +65,8 @@ var connectMaxSnippetLines int
 var connectNoSnippets bool
 var connectNoPlugin bool
 var connectNoInstructions bool
+var connectDir string
+var connectEditTrackedFiles bool
 
 func init() {
 	connectCmd.Flags().StringVar(&connectServerURL, "server", defaultServerURL(), "Server URL [$CODASTRE_SERVER]")
@@ -74,11 +85,24 @@ func init() {
 			" For 'pi' and 'opencode', skip the skills.")
 	connectCmd.Flags().BoolVar(&connectNoInstructions, "no-instructions", false,
 		"Don't write the versioned Codastre instructions block (claude: ~/.claude/CLAUDE.md, pi and opencode: AGENTS.md)")
+	connectCmd.Flags().StringVar(&connectDir, "dir", "",
+		"Install for this folder only instead of globally: the agent gets Codastre only in sessions started in <dir>")
+	connectCmd.Flags().BoolVar(&connectEditTrackedFiles, "edit-tracked-files", false,
+		"With --dir: allow editing Codastre files that the folder's git repository already tracks")
 	rootCmd.AddCommand(connectCmd)
 }
 
 func runConnect(cmd *cobra.Command, args []string) error {
 	target := strings.ToLower(args[0])
+	folder, err := installFolder()
+	if err != nil {
+		return err
+	}
+	if tracked := trackedFolderInstallFiles(folder, target); folder != "" && len(tracked) > 0 && !connectEditTrackedFiles {
+		return fmt.Errorf("--dir would edit files tracked by git in %s: %s — pass --edit-tracked-files to allow it",
+			displayPath(folder), strings.Join(tracked, ", "))
+	}
+
 	serverURL := strings.TrimRight(connectServerURL, "/")
 	mcpURL := serverURL + "/mcp"
 	name := connectName
@@ -96,6 +120,17 @@ func runConnect(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no API key for %s — run `codastre login` first: %w", host, err)
 	}
 
+	if err := connectTarget(cmd, target, name, mcpURL, serverURL, apiKey); err != nil {
+		return err
+	}
+	if folder != "" {
+		keepFolderInstallOutOfGit(folder, target)
+		return rememberFolderInstall(target, folder)
+	}
+	return nil
+}
+
+func connectTarget(cmd *cobra.Command, target, name, mcpURL, serverURL, apiKey string) error {
 	switch target {
 	case "claude":
 		return connectClaudeWithInstructions(cmd, name, mcpURL, serverURL, apiKey)
@@ -178,7 +213,7 @@ func connectClaude(cmd *cobra.Command, name, mcpURL, serverURL, apiKey, scope st
 // reads the keychain). In HTTP mode it uses Codex's bearer_token_env_var
 // convention and prints the export line the user must add to their shell profile.
 func connectCodex(cmd *cobra.Command, name, mcpURL, serverURL, apiKey string, stdio bool) error {
-	path, err := codexConfigPath()
+	path, err := codexInstallConfigPath()
 	if err != nil {
 		return err
 	}
@@ -300,6 +335,9 @@ func removeJSONEntry(path, outerKey, innerKey string) (bool, error) {
 	}
 	if _, ok := outer[innerKey]; !ok {
 		return false, nil
+	}
+	if _, err := backupConfigFile(path); err != nil {
+		return false, err
 	}
 	delete(outer, innerKey)
 	data[outerKey] = outer

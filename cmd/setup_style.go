@@ -36,6 +36,9 @@ func (s setupStyle) ok(text string) string   { return s.paint("32", "✓") + " "
 func (s setupStyle) warn(text string) string { return s.paint("33", "!") + " " + text }
 func (s setupStyle) fail(text string) string { return s.paint("31", "✗") + " " + text }
 
+func (s setupStyle) caution(text string) string  { return "⚠️  " + s.bold(text) }
+func (s setupStyle) emphasis(text string) string { return s.paint("1;33", text) }
+
 func (s setupStyle) stepHeader(number, total int, title string) string {
 	counter := s.dim(strconv.Itoa(number) + "/" + strconv.Itoa(total))
 	return s.accent("●") + " " + counter + "  " + s.bold(title)
@@ -89,9 +92,10 @@ func stripANSI(text string) string {
 }
 
 type indentingWriter struct {
-	w           io.Writer
-	prefix      string
-	atLineStart bool
+	w                io.Writer
+	prefix           string
+	atLineStart      bool
+	trailingNewlines int
 }
 
 func newIndentingWriter(w io.Writer, prefix string) *indentingWriter {
@@ -106,6 +110,11 @@ func (iw *indentingWriter) Write(p []byte) (int, error) {
 		}
 		b.WriteRune(r)
 		iw.atLineStart = r == '\n'
+		if iw.atLineStart {
+			iw.trailingNewlines++
+		} else {
+			iw.trailingNewlines = 0
+		}
 	}
 	if _, err := io.WriteString(iw.w, b.String()); err != nil {
 		return 0, err

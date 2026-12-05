@@ -7,28 +7,39 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
 )
 
-const opencodeReloadTimeout = 10 * time.Second
+const (
+	opencodeReloadTimeout       = 10 * time.Second
+	opencodeVersionTimeout      = 5 * time.Second
+	opencodeServersShapeMajor   = 2
+	unknownOpencodeMajorVersion = 0
+)
+
+var opencodeVersionPattern = regexp.MustCompile(`v?(\d+)\.\d+`)
 
 var opencodeSlimConfigNames = []string{"oh-my-opencode-slim.json", "oh-my-opencode-slim.jsonc"}
 
 var opencodeLookPath = func() (string, error) { return exec.LookPath("opencode") }
 
 // connectOpencode merges an MCP entry into opencode.json(c) in the opencode config dir:
-// always a "local" (command) entry that launches `codastre serve`.
+// always a "local" (command) entry that launches `codastre serve`, under mcp.servers on opencode 2.
 // It then adds the instructions block to AGENTS.md and the Codastre skills next to it.
 func connectOpencode(cmd *cobra.Command, name, serverURL string) error {
 	out := cmd.OutOrStdout()
-	configDir, err := opencodeConfigDir()
+	location, err := opencodeInstallLocation()
 	if err != nil {
 		return err
 	}
+	configDir := location.configDir
 	path := opencodeConfigFile(configDir)
-	update, err := writeOpencodeMCPEntry(path, name, opencodeEntry(serverURL))
+	isOpencode2 := opencodeMajorVersion(cmd) >= opencodeServersShapeMajor
+	update, err := writeOpencodeMCPEntry(path, name, opencodeEntry(serverURL), isOpencode2)
 	if err != nil {
 		return err
 	}
@@ -42,11 +53,16 @@ func connectOpencode(cmd *cobra.Command, name, serverURL string) error {
 	}
 
 	if !connectNoInstructions {
-		result, err := writeInstructions(filepath.Join(configDir, "AGENTS.md"))
+		result, err := writeInstructions(location.instructionsFile)
 		if err != nil {
 			return err
 		}
 		printInstructionsResult(out, result)
+		if location.folder != "" {
+			if err := addOpencodeInstructionsFile(path, location.instructionsFile); err != nil {
+				return err
+			}
+		}
 	}
 
 	if connectNoPlugin {
@@ -54,10 +70,32 @@ func connectOpencode(cmd *cobra.Command, name, serverURL string) error {
 	} else {
 		installCodastreSkills(cmd, filepath.Join(configDir, "skills"), serverURL)
 	}
-	reloaded := reloadOpencode(cmd)
+	reloaded := isOpencode2 && reloadOpencode(cmd)
 	printOpencodeSlimHint(out, configDir, name)
 	printOpencodeNextSteps(out, reloaded)
 	return nil
+}
+
+type opencodeInstall struct {
+	configDir        string
+	instructionsFile string
+	folder           string
+}
+
+func opencodeInstallLocation() (opencodeInstall, error) {
+	folder, err := installFolder()
+	if err != nil {
+		return opencodeInstall{}, err
+	}
+	if folder != "" {
+		return opencodeInstall{
+			configDir:        filepath.Join(folder, opencodeFolderConfigDir),
+			instructionsFile: filepath.Join(folder, opencodeFolderInstructions),
+			folder:           folder,
+		}, nil
+	}
+	configDir, err := opencodeConfigDir()
+	return opencodeInstall{configDir: configDir, instructionsFile: filepath.Join(configDir, "AGENTS.md")}, err
 }
 
 func opencodeConfigDir() (string, error) {
@@ -72,6 +110,22 @@ func opencodeConfigDir() (string, error) {
 		return "", fmt.Errorf("home dir: %w", err)
 	}
 	return filepath.Join(home, ".config", "opencode"), nil
+}
+
+func opencodeMajorVersion(cmd *cobra.Command) int {
+	bin, err := opencodeLookPath()
+	if err != nil {
+		return unknownOpencodeMajorVersion
+	}
+	ctx, cancel := context.WithTimeout(cmdContext(cmd), opencodeVersionTimeout)
+	defer cancel()
+	output, err := commandRunner(ctx, bin, "--version")
+	match := opencodeVersionPattern.FindStringSubmatch(string(output))
+	if err != nil || match == nil {
+		return unknownOpencodeMajorVersion
+	}
+	major, _ := strconv.Atoi(match[1])
+	return major
 }
 
 func reloadOpencode(cmd *cobra.Command) bool {

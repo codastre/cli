@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/codastre/cli/internal/buildinfo"
 )
 
 const binaryName = "codastre"
@@ -38,44 +40,78 @@ func setupOtherInstalls(p *prompter) error {
 	}
 	others := findOtherInstalls(current, filepath.SplitList(os.Getenv("PATH")))
 	if len(others) == 0 {
-		fmt.Fprintln(p.out, p.style.ok("no other codastre installs"))
+		fmt.Fprintln(p.out, p.style.ok("no other Codastre install"))
 		return nil
 	}
 
-	fmt.Fprintf(p.out, "%s\n", p.style.warn(fmt.Sprintf("found %s besides this one (%s):",
-		countLabel(len(others), "other codastre install"), current)))
-	for _, other := range others {
-		note := ""
-		if other.shadowsUs {
-			note = p.style.dim(" — runs instead of this one (earlier in PATH)")
-		}
-		fmt.Fprintf(p.out, "  %s  %s%s\n", other.path, p.style.dim(other.version), note)
+	title := "found another Codastre install:"
+	if len(others) > 1 {
+		title = fmt.Sprintf("found %d other Codastre installs:", len(others))
 	}
-	fmt.Fprintln(p.out)
+	fmt.Fprintln(p.out, p.style.warn(title))
+	for _, other := range others {
+		fmt.Fprintf(p.out, "    • %s  %s\n", displayPath(other.path), p.style.dim(versionLabel(other.version)))
+	}
 
+	var updatable []otherInstall
+	for _, other := range others {
+		if other.viaBrew {
+			fmt.Fprintln(p.out, p.style.dim("  "+displayPath(other.path)+" came from Homebrew: run `brew uninstall codastre` to remove it"))
+			continue
+		}
+		updatable = append(updatable, other)
+	}
+	if len(updatable) == 0 {
+		return nil
+	}
+
+	target := thisVersionName()
 	if p.yes {
-		fmt.Fprintln(p.out, p.style.dim("--yes doesn't delete other installs. Remove them yourself:"))
-		for _, other := range others {
-			fmt.Fprintln(p.out, "  "+removeCommand(other))
+		fmt.Fprintln(p.out, p.style.dim("--yes doesn't change them. To update them yourself:"))
+		for _, other := range updatable {
+			fmt.Fprintln(p.out, "  "+replaceCommand(other, current))
 		}
 		return nil
 	}
 
-	for _, other := range others {
-		if !p.confirm(fmt.Sprintf("Remove %s?", other.path)) {
-			if other.shadowsUs {
-				fmt.Fprintln(p.out, p.style.warn("kept — your shell will keep running the old version"))
-			}
-			continue
-		}
-		if err := removeInstall(p, other); err != nil {
-			fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not remove %s: %v", other.path, err)))
-			continue
-		}
-		fmt.Fprintln(p.out, p.style.ok("removed "+other.path))
+	question, yes, no := "Can I update it?", "Yes, update it to "+target, "No, keep the old one"
+	if len(updatable) > 1 {
+		question, yes, no = "Can I update them?", "Yes, update them to "+target, "No, keep the old ones"
 	}
-	fmt.Fprintln(p.out, p.style.dim("Open a new terminal (or run `hash -r`) so your shell forgets the old path."))
+	update := p.chooseYes(question,
+		option{label: yes, hint: "`codastre` then runs this version everywhere"},
+		option{label: no})
+	if !update {
+		for _, other := range updatable {
+			if other.shadowsUs {
+				fmt.Fprintln(p.out, p.style.warn("kept: `codastre` still runs the old one ("+versionLabel(other.version)+")"))
+			}
+		}
+		return nil
+	}
+	for _, other := range updatable {
+		if err := replaceInstall(p, other, current); err != nil {
+			fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not update %s: %v", displayPath(other.path), err)))
+			continue
+		}
+		fmt.Fprintln(p.out, p.style.ok(fmt.Sprintf("updated %s to %s", displayPath(other.path), target)))
+	}
 	return nil
+}
+
+func versionLabel(version string) string {
+	if version == "" {
+		return "version unknown"
+	}
+	return "version " + version
+}
+
+func thisVersionName() string {
+	version, _, _ := buildinfo.Resolve()
+	if version == "" || version == "dev" {
+		return "this build"
+	}
+	return version
 }
 
 func findOtherInstalls(current string, pathDirs []string) []otherInstall {
@@ -119,33 +155,91 @@ func installVersion(path string) string {
 	defer cancel()
 	output, err := exec.CommandContext(ctx, path, "version").Output()
 	if err != nil {
-		return "unknown version"
+		return ""
 	}
-	line, _, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
-	return line
+	fields := strings.Fields(string(output))
+	if len(fields) < 2 || fields[0] != binaryName || fields[1] == "dev" {
+		return ""
+	}
+	return fields[1]
 }
 
-var runSudoRemove = func(p *prompter, path string) error {
-	sudo := exec.Command("sudo", "rm", "-f", path)
+var runSudo = func(p *prompter, args ...string) error {
+	sudo := exec.Command("sudo", args...)
 	sudo.Stdin, sudo.Stdout, sudo.Stderr = p.terminal, p.screen, p.screen
 	return sudo.Run()
 }
 
-func removeInstall(p *prompter, other otherInstall) error {
+func replaceInstall(p *prompter, other otherInstall, current string) error {
 	if other.viaBrew {
 		return fmt.Errorf("installed with Homebrew — run `brew uninstall codastre`")
 	}
-	err := os.Remove(other.path)
+	err := pointInstallAt(other.path, current)
 	if errors.Is(err, fs.ErrPermission) {
-		fmt.Fprintln(p.out, p.style.dim("needs your password (sudo rm -f "+other.path+")"))
-		return runSudoRemove(p, other.path)
+		command := replacementArgs(other.path, current)
+		fmt.Fprintln(p.out, p.style.dim("needs your password (sudo "+strings.Join(command, " ")+")"))
+		return runSudo(p, command...)
 	}
 	return err
 }
 
-func removeCommand(other otherInstall) string {
+func pointInstallAt(path, current string) error {
+	staged := path + ".codastre-new"
+	_ = os.Remove(staged)
+	if err := stageReplacement(staged, current); err != nil {
+		return err
+	}
+	if err := os.Rename(staged, path); err != nil {
+		_ = os.Remove(staged)
+		return err
+	}
+	return nil
+}
+
+func stageReplacement(staged, current string) error {
+	if !isTemporaryBinary(current) {
+		return os.Symlink(stableLinkTarget(current), staged)
+	}
+	if err := copyFile(current, staged); err != nil {
+		return err
+	}
+	return os.Chmod(staged, 0o755)
+}
+
+var temporaryDirs = func() []string {
+	dirs := []string{os.TempDir(), "/tmp", "/private/tmp"}
+	if resolved, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
+		dirs = append(dirs, resolved)
+	}
+	return dirs
+}
+
+func isTemporaryBinary(path string) bool {
+	for _, dir := range temporaryDirs() {
+		if strings.HasPrefix(path, strings.TrimRight(dir, "/")+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func replacementArgs(path, current string) []string {
+	if isTemporaryBinary(current) {
+		return []string{"cp", current, path}
+	}
+	return []string{"ln", "-sf", stableLinkTarget(current), path}
+}
+
+func stableLinkTarget(current string) string {
+	if prefix, _, inCellar := strings.Cut(current, "/Cellar/"); inCellar {
+		return filepath.Join(prefix, "bin", binaryName)
+	}
+	return current
+}
+
+func replaceCommand(other otherInstall, current string) string {
 	if other.viaBrew {
 		return "brew uninstall codastre"
 	}
-	return "rm -f " + other.path
+	return strings.Join(replacementArgs(other.path, current), " ")
 }

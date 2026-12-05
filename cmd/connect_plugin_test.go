@@ -28,6 +28,7 @@ func fakeClaude(t *testing.T, found bool, failOn ...string) *[]string {
 	t.Cleanup(func() { managedSettingsPath = origManaged })
 	managedDir := t.TempDir()
 	managedSettingsPath = func() string { return filepath.Join(managedDir, "managed-settings.json") }
+	fakeClaudeDesktop(t, false)
 	nodeLookPath = func() (string, error) { return "/usr/local/bin/node", nil }
 	claudeLookPath = func() (string, error) {
 		if !found {

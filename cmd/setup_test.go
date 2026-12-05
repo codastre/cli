@@ -14,16 +14,17 @@ func newPrompter(input string, yes bool) (*prompter, *bytes.Buffer) {
 	return &prompter{in: bufio.NewReader(strings.NewReader(input)), out: out, yes: yes}, out
 }
 
-func TestPrompterConfirm(t *testing.T) {
-	for input, want := range map[string]bool{"\n": true, "y\n": true, "YES\n": true, "n\n": false, "nope\n": false} {
-		if p, _ := newPrompter(input, false); p.confirm("ok?") != want {
-			t.Errorf("confirm(%q) = %v, want %v", input, !want, want)
+func TestPrompterChooseYes(t *testing.T) {
+	yes, no := option{label: "Yes"}, option{label: "No"}
+	for input, want := range map[string]bool{"\n": true, "1\n": true, "2\n": false, "-\n": false} {
+		if p, _ := newPrompter(input, false); p.chooseYes("ok?", yes, no) != want {
+			t.Errorf("chooseYes(%q) = %v, want %v", input, !want, want)
 		}
 	}
-	if p, _ := newPrompter("", false); p.confirm("ok?") {
+	if p, _ := newPrompter("", false); p.chooseYes("ok?", yes, no) {
 		t.Error("no input at all must not count as yes")
 	}
-	if p, out := newPrompter("", true); !p.confirm("ok?") || out.Len() != 0 {
+	if p, out := newPrompter("", true); !p.chooseYes("ok?", yes, no) || out.Len() != 0 {
 		t.Error("--yes should accept without prompting")
 	}
 }
@@ -44,6 +45,7 @@ func fakeSetupLookPath(t *testing.T, missing ...string) {
 	t.Helper()
 	orig := setupLookPath
 	t.Cleanup(func() { setupLookPath = orig })
+	fakeClaudeDesktop(t, false)
 	setupLookPath = func(name string) (string, error) {
 		for _, m := range missing {
 			if m == name {
@@ -174,7 +176,7 @@ func TestNextStepsGreetsByFirstName(t *testing.T) {
 
 func TestPrintPlanListsWhatAndWhy(t *testing.T) {
 	out := &bytes.Buffer{}
-	printPlan(&prompter{out: out}, setupAgents[0])
+	printPlan(&prompter{out: out}, setupAgents[0].label, setupAgents[0].plan)
 	got := out.String()
 	for _, want := range []string{"We're going to install, for Claude Code:", "1. The Codastre plugin — skills", "3. Instructions in ~/.claude/CLAUDE.md"} {
 		if !strings.Contains(got, want) {

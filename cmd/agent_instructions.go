@@ -118,7 +118,19 @@ func printInstructionsResult(out io.Writer, result instructionsResult) {
 }
 
 func connectClaudeWithInstructions(cmd *cobra.Command, name, mcpURL, serverURL, apiKey string) error {
-	if err := connectClaude(cmd, name, mcpURL, serverURL, apiKey, connectScope, connectStdio); err != nil {
+	folder, err := installFolder()
+	if err != nil {
+		return err
+	}
+	connect := func() error { return connectClaude(cmd, name, mcpURL, serverURL, apiKey, connectScope, connectStdio) }
+	if folder != "" {
+		connect = func() error {
+			return withWorkingDir(folder, func() error {
+				return connectClaude(cmd, name, mcpURL, serverURL, apiKey, "project", connectStdio)
+			})
+		}
+	}
+	if err := connect(); err != nil {
 		return err
 	}
 	if connectNoInstructions {
@@ -128,6 +140,9 @@ func connectClaudeWithInstructions(cmd *cobra.Command, name, mcpURL, serverURL, 
 }
 
 func claudeInstructionsPath() (string, error) {
+	if folder, err := installFolder(); err != nil || folder != "" {
+		return filepath.Join(folder, claudeFolderInstructions), err
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("home dir: %w", err)

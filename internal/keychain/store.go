@@ -42,6 +42,9 @@ type Store struct {
 // Open returns a Store backed by the OS keychain, or by a file fallback if the
 // keychain is unavailable. isFallback=true when the file backend is active.
 func Open() (*Store, bool, error) {
+	if ring := openNativeRing(); ring != nil {
+		return &Store{ring: ring, leftoverFileStore: openLeftoverFileStore()}, false, nil
+	}
 	ring, err := keyring.Open(keyring.Config{
 		ServiceName:                    serviceName,
 		AllowedBackends:                osKeychainBackends,
@@ -89,15 +92,15 @@ func openLeftoverFileStore() keyring.Keyring {
 func (s *Store) get(id string) (keyring.Item, error) {
 	item, err := s.ring.Get(id)
 	if isNotFound(err) && s.leftoverFileStore != nil {
-		return s.moveLeftoverIntoKeychain(id)
+		return s.moveLeftoverIntoKeychain(id, err)
 	}
 	return item, err
 }
 
-func (s *Store) moveLeftoverIntoKeychain(id string) (keyring.Item, error) {
+func (s *Store) moveLeftoverIntoKeychain(id string, keychainMiss error) (keyring.Item, error) {
 	item, err := s.leftoverFileStore.Get(id)
 	if err != nil {
-		return keyring.Item{}, keyring.ErrKeyNotFound
+		return keyring.Item{}, keychainMiss
 	}
 	if s.ring.Set(item) == nil {
 		_ = s.leftoverFileStore.Remove(id)

@@ -19,13 +19,13 @@ import (
 
 var setupCmd = &cobra.Command{
 	Use:   "setup",
-	Short: "[experimental] Guided setup in one run: login, Claude Code plugin, checkouts, doctor",
+	Short: "Guided setup in one run: login, your coding agent, checkouts, doctor",
 	Long: `Walks through every setup step in one terminal session and skips the ones
-already done: prerequisites, login, the Claude Code plugin, registering local
+already done: prerequisites, login, your coding agent, registering local
 clones, and a final doctor run. Each step runs the same code as its standalone
-command (login, connect claude, checkout scan, doctor), so re-running is safe.
+command (login, connect <agent>, checkout scan, doctor), so re-running is safe.
 
-Experimental: the step-by-step commands remain the supported flow.`,
+This is what the dashboard's one-command install runs once the binary is in place.`,
 	Args:          cobra.NoArgs,
 	RunE:          runSetup,
 	SilenceUsage:  true,
@@ -88,6 +88,8 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 	st := newSetupStyle(out)
 	log := openSetupLog(time.Now())
 	defer log.close()
+	run := newSetupRun(serverURL, time.Now())
+	run.reportStartInBackground()
 	defer log.recordCommands()()
 	stepOut := newIndentingWriter(io.MultiWriter(out, log.screenCopy()), stepIndent)
 	cmd.SetOut(stepOut)
@@ -105,7 +107,9 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 			if err := setupOtherInstalls(p); err != nil {
 				return err
 			}
+			setupStaleMCPConfigs(p)
 			setupPathForApps(p)
+			setupStaleServes(p)
 			return nil
 		}},
 		{"Sign in", func(c *cobra.Command, p *prompter) error { return setupLogin(c, p, serverURL) }},
@@ -116,7 +120,8 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 
 	name := firstName(currentUserFullName(), os.Getenv("USER"))
 	fmt.Fprint(out, welcomeCard(st, name))
-	fmt.Fprintln(out, st.dim(fmt.Sprintf("Setup (experimental) · %d steps · finished ones are skipped", len(steps))))
+	fmt.Fprintln(out, st.dim(fmt.Sprintf("Setting up Codastre %s · %d steps · finished ones are skipped",
+		setupVersionTitle(), len(steps))))
 	if notice := log.fallbackNotice(); notice != "" {
 		fmt.Fprintln(out, st.dim(notice))
 	}
@@ -125,15 +130,20 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 		started := log.stepStarted(i+1, len(steps), s.title)
 		err := s.run(cmd, p)
 		log.stepFinished(s.title, started, err)
+		run.recordStep(s.title, time.Since(started), err)
 		if err != nil {
+			run.reportFailure(s.title, err)
+			fmt.Fprintln(stepOut)
 			fmt.Fprintln(stepOut, st.fail(err.Error()))
 			fmt.Fprintln(stepOut, st.dim("Fix that and re-run `codastre setup`."))
 			if log != nil {
 				fmt.Fprintln(stepOut, st.dim("Setup log: "+log.displayPath()))
 			}
+			fmt.Fprintln(stepOut)
 			return err
 		}
 	}
+	run.reportSuccess()
 	printNextSteps(out, st, name, p.reloadHint)
 	if log != nil {
 		fmt.Fprintln(out, st.dim("Setup log: "+log.displayPath()))
@@ -142,6 +152,13 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 }
 
 const stepIndent = "   "
+
+func setupVersionTitle() string {
+	if version := thisVersionName(); version != "this build" {
+		return version
+	}
+	return "(development build)"
+}
 
 func welcomeCard(st setupStyle, name string) string {
 	welcome := "Welcome to Codastre! 👋"
@@ -171,21 +188,15 @@ var setupPrerequisites = []prerequisite{
 }
 
 func setupPrereqs(out io.Writer, st setupStyle) error {
-	var marks, hints []string
 	for _, pre := range setupPrerequisites {
 		if _, err := setupLookPath(pre.binary); err == nil {
-			marks = append(marks, st.ok(pre.binary))
+			fmt.Fprintln(out, st.ok(pre.binary+" installed"))
 			continue
 		}
 		if pre.required {
 			return fmt.Errorf("%s not found on PATH — %s", pre.binary, pre.missingHint)
 		}
-		marks = append(marks, st.warn(pre.binary))
-		hints = append(hints, st.dim(pre.binary+" not found — "+pre.missingHint))
-	}
-	fmt.Fprintln(out, strings.Join(marks, "   "))
-	for _, hint := range hints {
-		fmt.Fprintln(out, hint)
+		fmt.Fprintln(out, st.warn(pre.binary+" not found")+st.dim(" — "+pre.missingHint))
 	}
 	return nil
 }
@@ -215,7 +226,10 @@ func setupLogin(cmd *cobra.Command, p *prompter, serverURL string) error {
 			}
 		}
 	}
-	if !p.confirm("Sign in now? Your browser opens Codastre; enter the code shown here.") {
+	signIn := p.chooseYes("Sign in now?",
+		option{label: "Yes, sign in", hint: "your browser opens Codastre; enter the code shown here"},
+		option{label: "Not now", hint: "every later step needs it"})
+	if !signIn {
 		return errors.New("not signed in — every later step needs it")
 	}
 	loginServerURL = serverURL
@@ -275,29 +289,16 @@ type prompter struct {
 	screen     io.Writer
 }
 
-func (p *prompter) confirm(question string) bool {
-	if p.yes {
-		return true
-	}
-	fmt.Fprintf(p.out, "%s %s ", question, p.style.dim("[Y/n]"))
-	line, err := p.in.ReadString('\n')
-	p.answered()
-	noAnswerAvailable := err != nil && line == ""
-	if noAnswerAvailable {
-		fmt.Fprintln(p.out)
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "", "y", "yes":
-		return true
-	}
-	return false
+func (p *prompter) chooseYes(question string, yes, no option) bool {
+	return p.choose(question, []option{yes, no}, 0) == 0
 }
 
 func (p *prompter) ask(question, def string) string {
 	if p.yes {
 		return def
 	}
+	p.blankLine()
+	defer p.blankLine()
 	fmt.Fprintf(p.out, "%s %s ", question, p.style.dim("["+def+"] ("+skipAnswer+" to skip)"))
 	line, _ := p.in.ReadString('\n')
 	p.answered()
@@ -314,5 +315,20 @@ func (p *prompter) ask(question, def string) string {
 func (p *prompter) answered() {
 	if indented, ok := p.out.(*indentingWriter); ok {
 		indented.atLineStart = true
+		indented.trailingNewlines = 1
+	}
+}
+
+func (p *prompter) blankLine() {
+	indented, ok := p.out.(*indentingWriter)
+	if !ok {
+		fmt.Fprintln(p.out)
+		return
+	}
+	if !indented.atLineStart {
+		fmt.Fprintln(p.out)
+	}
+	if indented.trailingNewlines < 2 {
+		fmt.Fprintln(p.out)
 	}
 }

@@ -36,8 +36,11 @@ func (p *prompter) choose(question string, options []option, preselected int) in
 	if p.yes {
 		return preselected
 	}
+	p.blankLine()
+	defer p.blankLine()
 	if p.terminal != nil && term.IsTerminal(int(p.terminal.Fd())) {
 		if chosen, ok := p.chooseWithArrows(question, options, preselected); ok {
+			p.answered()
 			return chosen
 		}
 	}

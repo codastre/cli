@@ -167,6 +167,11 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 		findings = append(findings, finding{label: "node", ok: true, detail: nodePath})
 	}
 
+	// 5c. Claude Code: the CLI, or Claude Code Desktop's bundled one.
+	if f, found := checkClaudeCode(); found {
+		findings = append(findings, f)
+	}
+
 	// 6. Shallow clone (warning, not error).
 	if repoRoot != "" {
 		_, shallowErr := os.Stat(repoRoot + "/.git/shallow")
@@ -212,6 +217,10 @@ func runDoctor(cmd *cobra.Command, _ []string) {
 	// app, which sees neither this shell's env nor its PATH. Everything above
 	// can pass while that process dies at startup.
 	findings = append(findings, checkMCPServe())
+
+	if f, found := checkStaleServes(); found {
+		findings = append(findings, f)
+	}
 
 	// Render and exit.
 	hasError, hasWarning := false, false
@@ -259,7 +268,7 @@ func checkAuth(serverURL, apiKey string) (bool, string) {
 		return false, err.Error()
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return false, err.Error()
@@ -280,7 +289,7 @@ func checkGitHubApp(serverURL, apiKey string) (configured bool, ok bool) {
 		return false, false
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return false, false
@@ -308,7 +317,7 @@ func checkLanguages(serverURL, apiKey string) (enabledLanguages []string, ok boo
 		return nil, false
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("X-Codastre-Client", clientheader.Value())
+	clientheader.Stamp(req, clientheader.Value())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, false

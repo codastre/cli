@@ -53,6 +53,7 @@ func TestChooseWithYesTakesThePreselection(t *testing.T) {
 }
 
 func TestAgentOptionsPreselectsTheFirstInstalledAgent(t *testing.T) {
+	isolateMCPConfigHome(t)
 	fakeSetupLookPath(t, "claude", "codex", "opencode")
 	options, preselected := agentOptions()
 	if setupAgents[preselected].target != "pi" || options[preselected].hint != "installed" {

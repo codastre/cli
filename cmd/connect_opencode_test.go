@@ -142,6 +142,9 @@ func TestConnectOpencodeReplacesRemoteEntryReloadsAndHintsSlim(t *testing.T) {
 	t.Cleanup(func() { commandRunner = originalRunner })
 	opencodeLookPath = func() (string, error) { return "/bin/opencode", nil }
 	commandRunner = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		if len(args) == 1 && args[0] == "--version" {
+			return []byte("opencode v2.2.0\n"), nil
+		}
 		ranReload = name == "/bin/opencode" && len(args) == 1 && args[0] == "reload"
 		return nil, nil
 	}
