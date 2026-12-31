@@ -14,6 +14,7 @@ import (
 
 	"github.com/codastre/cli/internal/config"
 	"github.com/codastre/cli/internal/keychain"
+	"github.com/codastre/cli/internal/termui"
 	"github.com/spf13/cobra"
 )
 
@@ -85,13 +86,13 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 	serverURL := strings.TrimRight(setupServerURL, "/")
 	in, closeIn := terminalEvenWhenPiped()
 	defer closeIn()
-	st := newSetupStyle(out)
+	st := termui.NewStyle(out)
 	log := openSetupLog(time.Now())
 	defer log.close()
 	run := newSetupRun(serverURL, time.Now())
 	run.reportStartInBackground()
 	defer log.recordCommands()()
-	stepOut := newIndentingWriter(io.MultiWriter(out, log.screenCopy()), stepIndent)
+	stepOut := termui.NewIndentingWriter(io.MultiWriter(out, log.screenCopy()), stepIndent)
 	cmd.SetOut(stepOut)
 	defer cmd.SetOut(out)
 	p := &prompter{in: bufio.NewReader(in), out: stepOut, yes: setupYes, style: st, terminal: in, screen: out}
@@ -120,13 +121,13 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 
 	name := firstName(currentUserFullName(), os.Getenv("USER"))
 	fmt.Fprint(out, welcomeCard(st, name))
-	fmt.Fprintln(out, st.dim(fmt.Sprintf("Setting up Codastre %s · %d steps · finished ones are skipped",
+	fmt.Fprintln(out, st.Dim(fmt.Sprintf("Setting up Codastre %s · %d steps · finished ones are skipped",
 		setupVersionTitle(), len(steps))))
 	if notice := log.fallbackNotice(); notice != "" {
-		fmt.Fprintln(out, st.dim(notice))
+		fmt.Fprintln(out, st.Dim(notice))
 	}
 	for i, s := range steps {
-		fmt.Fprintf(out, "\n%s\n", st.stepHeader(i+1, len(steps), s.title))
+		fmt.Fprintf(out, "\n%s\n", st.StepHeader(i+1, len(steps), s.title))
 		started := log.stepStarted(i+1, len(steps), s.title)
 		err := s.run(cmd, p)
 		log.stepFinished(s.title, started, err)
@@ -134,10 +135,10 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			run.reportFailure(s.title, err)
 			fmt.Fprintln(stepOut)
-			fmt.Fprintln(stepOut, st.fail(err.Error()))
-			fmt.Fprintln(stepOut, st.dim("Fix that and re-run `codastre setup`."))
+			fmt.Fprintln(stepOut, st.Fail(err.Error()))
+			fmt.Fprintln(stepOut, st.Dim("Fix that and re-run `codastre setup`."))
 			if log != nil {
-				fmt.Fprintln(stepOut, st.dim("Setup log: "+log.displayPath()))
+				fmt.Fprintln(stepOut, st.Dim("Setup log: "+log.displayPath()))
 			}
 			fmt.Fprintln(stepOut)
 			return err
@@ -146,7 +147,7 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 	run.reportSuccess()
 	printNextSteps(out, st, name, p.reloadHint)
 	if log != nil {
-		fmt.Fprintln(out, st.dim("Setup log: "+log.displayPath()))
+		fmt.Fprintln(out, st.Dim("Setup log: "+log.displayPath()))
 	}
 	return nil
 }
@@ -160,15 +161,15 @@ func setupVersionTitle() string {
 	return "(development build)"
 }
 
-func welcomeCard(st setupStyle, name string) string {
+func welcomeCard(st termui.Style, name string) string {
 	welcome := "Welcome to Codastre! 👋"
 	if name != "" {
 		welcome = "Welcome to Codastre, " + name + "! 👋"
 	}
-	return st.card([]string{
-		st.bold(welcome),
+	return st.Card([]string{
+		st.Bold(welcome),
 		"",
-		st.accent("Ready to give your agents a powerful search tool?"),
+		st.Accent("Ready to give your agents a powerful search tool?"),
 		"",
 		"Codastre gives you hybrid (semantic + keyword) search",
 		"over every repo your organization indexed, so your",
@@ -187,16 +188,16 @@ var setupPrerequisites = []prerequisite{
 	{"node", false, "the plugin's hooks need Node.js (https://nodejs.org); search still works"},
 }
 
-func setupPrereqs(out io.Writer, st setupStyle) error {
+func setupPrereqs(out io.Writer, st termui.Style) error {
 	for _, pre := range setupPrerequisites {
 		if _, err := setupLookPath(pre.binary); err == nil {
-			fmt.Fprintln(out, st.ok(pre.binary+" installed"))
+			fmt.Fprintln(out, st.OK(pre.binary+" installed"))
 			continue
 		}
 		if pre.required {
 			return fmt.Errorf("%s not found on PATH — %s", pre.binary, pre.missingHint)
 		}
-		fmt.Fprintln(out, st.warn(pre.binary+" not found")+st.dim(" — "+pre.missingHint))
+		fmt.Fprintln(out, st.Warn(pre.binary+" not found")+st.Dim(" — "+pre.missingHint))
 	}
 	return nil
 }
@@ -204,11 +205,11 @@ func setupPrereqs(out io.Writer, st setupStyle) error {
 // setupConfigDir stops setup before sign-in when ~/.config/codastre cannot be
 // written: login would store the key but not the server, and checkout scan
 // would fail two steps later with a bare "permission denied".
-func setupConfigDir(out io.Writer, st setupStyle) error {
+func setupConfigDir(out io.Writer, st termui.Style) error {
 	if err := checkConfigDirWritable(); err != nil {
 		return err
 	}
-	fmt.Fprintln(out, st.ok(displayPath(config.Dir())+" is writable"))
+	fmt.Fprintln(out, st.OK(displayPath(config.Dir())+" is writable"))
 	return nil
 }
 
@@ -221,7 +222,7 @@ func setupLogin(cmd *cobra.Command, p *prompter, serverURL string) error {
 				if err := config.SetServerURL(serverURL); err != nil {
 					return configDirError(err)
 				}
-				fmt.Fprintln(p.out, p.style.ok("already signed in"))
+				fmt.Fprintln(p.out, p.style.OK("already signed in"))
 				return nil
 			}
 		}
@@ -284,7 +285,7 @@ type prompter struct {
 	in         *bufio.Reader
 	out        io.Writer
 	yes        bool
-	style      setupStyle
+	style      termui.Style
 	terminal   *os.File
 	screen     io.Writer
 }
@@ -299,7 +300,7 @@ func (p *prompter) ask(question, def string) string {
 	}
 	p.blankLine()
 	defer p.blankLine()
-	fmt.Fprintf(p.out, "%s %s ", question, p.style.dim("["+def+"] ("+skipAnswer+" to skip)"))
+	fmt.Fprintf(p.out, "%s %s ", question, p.style.Dim("["+def+"] ("+skipAnswer+" to skip)"))
 	line, _ := p.in.ReadString('\n')
 	p.answered()
 	switch a := strings.TrimSpace(line); a {
@@ -313,22 +314,16 @@ func (p *prompter) ask(question, def string) string {
 }
 
 func (p *prompter) answered() {
-	if indented, ok := p.out.(*indentingWriter); ok {
-		indented.atLineStart = true
-		indented.trailingNewlines = 1
+	if indented, ok := p.out.(*termui.IndentingWriter); ok {
+		indented.MarkAnswered()
 	}
 }
 
 func (p *prompter) blankLine() {
-	indented, ok := p.out.(*indentingWriter)
+	indented, ok := p.out.(*termui.IndentingWriter)
 	if !ok {
 		fmt.Fprintln(p.out)
 		return
 	}
-	if !indented.atLineStart {
-		fmt.Fprintln(p.out)
-	}
-	if indented.trailingNewlines < 2 {
-		fmt.Fprintln(p.out)
-	}
+	indented.EndWithBlankLine()
 }

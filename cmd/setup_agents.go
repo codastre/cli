@@ -58,14 +58,14 @@ func setupConnect(cmd *cobra.Command, p *prompter, serverURL string) error {
 	options, preselected := agentOptions()
 	chosen := p.choose("Which coding agent do you use?", options, preselected)
 	if chosen == noChoice {
-		fmt.Fprintln(p.out, p.style.warn("skipped — run `codastre connect <agent>` later"))
+		fmt.Fprintln(p.out, p.style.Warn("skipped — run `codastre connect <agent>` later"))
 		return nil
 	}
 	agent := setupAgents[chosen]
 	printPlan(p, agent.label, agent.plan)
 	folder, install := chooseInstallScope(p, agent)
 	if !install {
-		fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("skipped — run `codastre connect %s` later", agent.target)))
+		fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("skipped — run `codastre connect %s` later", agent.target)))
 		return nil
 	}
 	switchInstall := chooseInstallSwitch(p, agent, folder)
@@ -95,7 +95,7 @@ func setupConnect(cmd *cobra.Command, p *prompter, serverURL string) error {
 	if folder != "" {
 		installed += ", in " + displayPath(folder) + " only"
 	}
-	fmt.Fprintln(p.out, p.style.ok(installed))
+	fmt.Fprintln(p.out, p.style.OK(installed))
 	return nil
 }
 
@@ -136,7 +136,7 @@ func describeCommand(name string, args []string) string {
 func printPlan(p *prompter, label string, plan []planItem) {
 	fmt.Fprintf(p.out, "We're going to install, for %s:\n", label)
 	for i, item := range plan {
-		fmt.Fprintf(p.out, "  %d. %s %s\n", i+1, item.what, p.style.dim("— "+item.why))
+		fmt.Fprintf(p.out, "  %d. %s %s\n", i+1, item.what, p.style.Dim("— "+item.why))
 	}
 }
 

@@ -48,30 +48,30 @@ func setupStaleServes(p *prompter) {
 		return
 	}
 	if len(stale) == 0 {
-		fmt.Fprintln(p.out, p.style.ok("no agent session runs an older codastre"))
+		fmt.Fprintln(p.out, p.style.OK("no agent session runs an older codastre"))
 		return
 	}
 
-	fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("%s still run a `codastre serve` started before this install",
+	fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("%s still run a `codastre serve` started before this install",
 		countLabel(len(stale), "agent session"))))
 	stopHint := "those sessions lose Codastre tools until you reconnect it (/mcp) or restart them"
 	if p.yes {
-		fmt.Fprintln(p.out, p.style.dim("--yes doesn't stop them; "+stopHint+". To stop them: kill "+pidList(stale)))
+		fmt.Fprintln(p.out, p.style.Dim("--yes doesn't stop them; "+stopHint+". To stop them: kill "+pidList(stale)))
 		return
 	}
 	stop := p.chooseYes("Stop them?",
 		option{label: "Yes, stop them", hint: stopHint},
 		option{label: "No, keep them running"})
 	if !stop {
-		fmt.Fprintln(p.out, p.style.dim("kept — they keep running the old version"))
+		fmt.Fprintln(p.out, p.style.Dim("kept — they keep running the old version"))
 		return
 	}
 	stopped, err := stopServes(stale)
 	if err != nil {
-		fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not stop some: %v", err)))
+		fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("could not stop some: %v", err)))
 	}
 	if stopped > 0 {
-		fmt.Fprintln(p.out, p.style.ok("stopped the old `codastre serve` of "+countLabel(stopped, "agent session")))
+		fmt.Fprintln(p.out, p.style.OK("stopped the old `codastre serve` of "+countLabel(stopped, "agent session")))
 	}
 }
 

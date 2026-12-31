@@ -57,11 +57,11 @@ func setupPathForApps(p *prompter) {
 
 	switch {
 	case found == "":
-		fmt.Fprintln(p.out, p.style.warn("your apps won't find codastre: "+filepath.Dir(current)+" isn't on your shell's PATH"))
-		fmt.Fprintln(p.out, p.style.dim(fmt.Sprintf("add this to your shell profile, then restart your apps: export PATH=\"%s:$PATH\"", filepath.Dir(current))))
+		fmt.Fprintln(p.out, p.style.Warn("your apps won't find codastre: "+filepath.Dir(current)+" isn't on your shell's PATH"))
+		fmt.Fprintln(p.out, p.style.Dim(fmt.Sprintf("add this to your shell profile, then restart your apps: export PATH=\"%s:$PATH\"", filepath.Dir(current))))
 	case resolved != current:
-		fmt.Fprintln(p.out, p.style.warn("your apps will run "+found+", not this codastre ("+current+")"))
+		fmt.Fprintln(p.out, p.style.Warn("your apps will run "+found+", not this codastre ("+current+")"))
 	default:
-		fmt.Fprintln(p.out, p.style.ok("codastre is on PATH for your apps"))
+		fmt.Fprintln(p.out, p.style.OK("codastre is on PATH for your apps"))
 	}
 }

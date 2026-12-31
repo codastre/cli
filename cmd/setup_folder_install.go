@@ -40,24 +40,24 @@ func confirmOneFolderInstall(p *prompter, agent setupAgent) (folder string, inst
 	}
 	printPlan(p, agent.label+" in "+displayPath(folder)+" only", folderInstalls[agent.target].plan(folder))
 	fmt.Fprintln(p.out)
-	fmt.Fprintln(p.out, p.style.caution(fmt.Sprintf("%s will get Codastre only in sessions you start in %s.", agent.label, displayPath(folder))))
-	fmt.Fprintln(p.out, "    "+p.style.emphasis("Sessions started anywhere else won't have it: not other folders,"))
-	fmt.Fprintln(p.out, "    "+p.style.emphasis("not its subfolders, not worktrees created outside it."))
+	fmt.Fprintln(p.out, p.style.Caution(fmt.Sprintf("%s will get Codastre only in sessions you start in %s.", agent.label, displayPath(folder))))
+	fmt.Fprintln(p.out, "    "+p.style.Emphasis("Sessions started anywhere else won't have it: not other folders,"))
+	fmt.Fprintln(p.out, "    "+p.style.Emphasis("not its subfolders, not worktrees created outside it."))
 	if tip := folderInstalls[agent.target].trustTip; tip != "" {
-		fmt.Fprintln(p.out, "    "+p.style.dim(tip))
+		fmt.Fprintln(p.out, "    "+p.style.Dim(tip))
 	}
 	keepLabel := "Yes, only " + displayPath(folder)
 	if tracked := trackedFolderInstallFiles(folder, agent.target); len(tracked) > 0 {
-		fmt.Fprintln(p.out, "    "+p.style.emphasis("Its git repository already tracks files Codastre would edit:"))
+		fmt.Fprintln(p.out, "    "+p.style.Emphasis("Its git repository already tracks files Codastre would edit:"))
 		for _, path := range tracked {
 			fmt.Fprintln(p.out, "      • "+path)
 		}
-		fmt.Fprintln(p.out, "    "+p.style.dim("The change will show up in git for you to commit or revert."))
+		fmt.Fprintln(p.out, "    "+p.style.Dim("The change will show up in git for you to commit or revert."))
 		keepLabel += ", and edit those tracked files"
 	} else if gitTracksFolder(folder) {
-		fmt.Fprintln(p.out, "    "+p.style.dim("The files are new and kept out of git (.git/info/exclude): nothing to commit."))
+		fmt.Fprintln(p.out, "    "+p.style.Dim("The files are new and kept out of git (.git/info/exclude): nothing to commit."))
 	}
-	fmt.Fprintln(p.out, "    "+p.style.dim("Re-run `codastre setup` to change this."))
+	fmt.Fprintln(p.out, "    "+p.style.Dim("Re-run `codastre setup` to change this."))
 	options := []option{
 		{label: keepLabel},
 		{label: "No, install for every folder (recommended)"},
@@ -78,12 +78,12 @@ func askInstallFolder(p *prompter) string {
 	defaultFolder, _ := os.Getwd()
 	answer := p.askFolderPath("Which folder?", displayPath(defaultFolder))
 	if answer == "" {
-		fmt.Fprintln(p.out, p.style.dim("no folder given — installing for every folder"))
+		fmt.Fprintln(p.out, p.style.Dim("no folder given — installing for every folder"))
 		return ""
 	}
 	folder, err := filepath.Abs(expandHome(answer))
 	if info, statErr := os.Stat(folder); err != nil || statErr != nil || !info.IsDir() {
-		fmt.Fprintln(p.out, p.style.warn(answer+" is not a folder — installing for every folder"))
+		fmt.Fprintln(p.out, p.style.Warn(answer+" is not a folder — installing for every folder"))
 		return ""
 	}
 	return folder

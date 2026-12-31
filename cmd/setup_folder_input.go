@@ -48,12 +48,12 @@ func (p *prompter) askFolderPath(question, def string) string {
 		switch edit.press(string(key[:n])) {
 		case folderConfirmed:
 			p.eraseFolderInput(drawn)
-			fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.bold(edit.input))
+			fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.Bold(edit.input))
 			p.answered()
 			return strings.TrimSpace(edit.input)
 		case folderSkipped:
 			p.eraseFolderInput(drawn)
-			fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.dim("skipped"))
+			fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.Dim("skipped"))
 			p.answered()
 			return ""
 		case folderInterrupted:
@@ -112,10 +112,10 @@ func (p *prompter) drawFolderInput(question, input string, matches []string, pre
 		if len(shown) > shownMatchCap {
 			shown = append(append([]string{}, shown[:shownMatchCap]...), fmt.Sprintf("… +%d more", len(matches)-shownMatchCap))
 		}
-		fmt.Fprintf(p.screen, "%s  %s\r\n", stepIndent, p.style.dim(strings.Join(shown, "   ")))
+		fmt.Fprintf(p.screen, "%s  %s\r\n", stepIndent, p.style.Dim(strings.Join(shown, "   ")))
 		lines++
 	}
-	fmt.Fprintf(p.screen, "%s%s %s %s", stepIndent, question, p.style.dim("(Tab completes, Enter confirms, Esc skips)"), input)
+	fmt.Fprintf(p.screen, "%s%s %s %s", stepIndent, question, p.style.Dim("(Tab completes, Enter confirms, Esc skips)"), input)
 	return lines
 }
 

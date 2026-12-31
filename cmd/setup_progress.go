@@ -24,7 +24,7 @@ type progress struct {
 }
 
 func (p *prompter) withProgress(title string, work func(out io.Writer, track stepTracker) error) error {
-	if !p.style.color || p.screen == nil {
+	if !p.style.Color || p.screen == nil {
 		return work(p.out, p.plainSteps)
 	}
 
@@ -78,13 +78,13 @@ func (pr *progress) finish(label string, err error, output string) {
 	pr.mu.Lock()
 	defer pr.mu.Unlock()
 	style := pr.prompter.style
-	line := style.ok(label)
+	line := style.OK(label)
 	if err != nil {
-		line = style.warn(label)
+		line = style.Warn(label)
 	}
-	fmt.Fprintf(pr.prompter.screen, "\r\x1b[2K%s%s %s\n", stepIndent, line, style.dim(elapsedSince(pr.startedAt)))
+	fmt.Fprintf(pr.prompter.screen, "\r\x1b[2K%s%s %s\n", stepIndent, line, style.Dim(elapsedSince(pr.startedAt)))
 	if err != nil {
-		fmt.Fprintf(pr.prompter.screen, "%s  %s\n", stepIndent, style.dim("└ "+failureReason(err, output)))
+		fmt.Fprintf(pr.prompter.screen, "%s  %s\n", stepIndent, style.Dim("└ "+failureReason(err, output)))
 	}
 	pr.label, pr.startedAt = pr.title, time.Now()
 }
@@ -94,7 +94,7 @@ func (pr *progress) drawSpinner(frame int) {
 	defer pr.mu.Unlock()
 	style := pr.prompter.style
 	fmt.Fprintf(pr.prompter.screen, "\r\x1b[2K%s%s %s %s", stepIndent,
-		style.accent(spinnerFrames[frame%len(spinnerFrames)]), pr.label, style.dim(elapsedSince(pr.startedAt)))
+		style.Accent(spinnerFrames[frame%len(spinnerFrames)]), pr.label, style.Dim(elapsedSince(pr.startedAt)))
 }
 
 func (pr *progress) pauseWhile(run func() error) error {

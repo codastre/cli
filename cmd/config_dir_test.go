@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/codastre/cli/internal/config"
+	"github.com/codastre/cli/internal/termui"
 )
 
 // lockedConfigHome points HOME at a dir whose ~/.config cannot be written —
@@ -52,7 +53,7 @@ func TestRememberServerFailsLoudlyWhenTheConfigDirIsLocked(t *testing.T) {
 
 func TestSetupConfigDirStopsBeforeSignIn(t *testing.T) {
 	lockedConfigHome(t)
-	err := setupConfigDir(&bytes.Buffer{}, setupStyle{})
+	err := setupConfigDir(&bytes.Buffer{}, termui.Style{})
 	if err == nil || !strings.Contains(err.Error(), "sudo chown") {
 		t.Fatalf("setupConfigDir = %v, want the chown fix", err)
 	}

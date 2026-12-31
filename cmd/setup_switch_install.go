@@ -25,10 +25,10 @@ func chooseInstallSwitch(p *prompter, agent setupAgent, folder string) installSw
 }
 
 func confirmRemoveEveryFolder(p *prompter, agent setupAgent, folder string) bool {
-	fmt.Fprintln(p.out, p.style.caution(fmt.Sprintf("Codastre is already installed for every folder for %s.", agent.label)))
-	fmt.Fprintln(p.out, "    "+p.style.emphasis("Keeping it means sessions started anywhere still get Codastre."))
+	fmt.Fprintln(p.out, p.style.Caution(fmt.Sprintf("Codastre is already installed for every folder for %s.", agent.label)))
+	fmt.Fprintln(p.out, "    "+p.style.Emphasis("Keeping it means sessions started anywhere still get Codastre."))
 	if p.yes {
-		fmt.Fprintln(p.out, "    "+p.style.dim("--yes keeps it; re-run `codastre setup` without --yes to remove it."))
+		fmt.Fprintln(p.out, "    "+p.style.Dim("--yes keeps it; re-run `codastre setup` without --yes to remove it."))
 		return false
 	}
 	return p.chooseYes(fmt.Sprintf("Remove it, so only %s gets Codastre?", displayPath(folder)),
@@ -37,12 +37,12 @@ func confirmRemoveEveryFolder(p *prompter, agent setupAgent, folder string) bool
 }
 
 func confirmRemoveFolders(p *prompter, agent setupAgent, folders []string) bool {
-	fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("Codastre is also installed for %s in %s:", agent.label, countLabel(len(folders), "folder"))))
+	fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("Codastre is also installed for %s in %s:", agent.label, countLabel(len(folders), "folder"))))
 	for _, folder := range folders {
 		fmt.Fprintln(p.out, "    • "+displayPath(folder))
 	}
 	if p.yes {
-		fmt.Fprintln(p.out, p.style.dim("  --yes keeps them; they are harmless but repeat the instructions there."))
+		fmt.Fprintln(p.out, p.style.Dim("  --yes keeps them; they are harmless but repeat the instructions there."))
 		return false
 	}
 	question := "Remove them, now that every folder gets Codastre?"
@@ -65,8 +65,8 @@ func (s installSwitch) apply(cmd *cobra.Command, p *prompter, agent setupAgent) 
 
 func reportRemoval(p *prompter, what string, err error) {
 	if err != nil {
-		fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not fully remove %s: %v", what, err)))
+		fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("could not fully remove %s: %v", what, err)))
 		return
 	}
-	fmt.Fprintln(p.out, p.style.ok("removed "+what))
+	fmt.Fprintln(p.out, p.style.OK("removed "+what))
 }

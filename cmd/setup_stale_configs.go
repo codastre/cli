@@ -19,18 +19,18 @@ func setupStaleMCPConfigs(p *prompter) {
 	}
 	stale := mcpConfigScanner().StaleEntries(files)
 	if len(stale) == 0 {
-		fmt.Fprintln(p.out, p.style.ok("no leftover Codastre MCP configs"))
+		fmt.Fprintln(p.out, p.style.OK("no leftover Codastre MCP configs"))
 		return
 	}
 
-	fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("found %s that agents would pick up instead of this setup:",
+	fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("found %s that agents would pick up instead of this setup:",
 		countLabel(len(stale), "leftover Codastre MCP config"))))
 	for _, entry := range stale {
-		fmt.Fprintf(p.out, "    • %s  %s\n", mcpEntryLocation(entry), p.style.dim(fmt.Sprintf("%q %s", entry.Name, mcpEntryProblem(entry))))
+		fmt.Fprintf(p.out, "    • %s  %s\n", mcpEntryLocation(entry), p.style.Dim(fmt.Sprintf("%q %s", entry.Name, mcpEntryProblem(entry))))
 	}
 
 	if p.yes {
-		fmt.Fprintln(p.out, p.style.dim("--yes doesn't edit these files. Remove those entries yourself."))
+		fmt.Fprintln(p.out, p.style.Dim("--yes doesn't edit these files. Remove those entries yourself."))
 		return
 	}
 
@@ -43,10 +43,10 @@ func setupStaleMCPConfigs(p *prompter) {
 		}
 		backup, err := mcpconfig.RemoveEntry(entry)
 		if err != nil {
-			fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not edit %s: %v", displayPath(entry.File.Path), err)))
+			fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("could not edit %s: %v", displayPath(entry.File.Path), err)))
 			continue
 		}
-		fmt.Fprintln(p.out, p.style.ok(fmt.Sprintf("removed %q", entry.Name)+p.style.dim(" — backup: "+displayPath(backup))))
+		fmt.Fprintln(p.out, p.style.OK(fmt.Sprintf("removed %q", entry.Name)+p.style.Dim(" — backup: "+displayPath(backup))))
 	}
 }
 

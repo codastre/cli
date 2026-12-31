@@ -40,7 +40,7 @@ func setupOtherInstalls(p *prompter) error {
 	}
 	others := findOtherInstalls(current, filepath.SplitList(os.Getenv("PATH")))
 	if len(others) == 0 {
-		fmt.Fprintln(p.out, p.style.ok("no other Codastre install"))
+		fmt.Fprintln(p.out, p.style.OK("no other Codastre install"))
 		return nil
 	}
 
@@ -48,15 +48,15 @@ func setupOtherInstalls(p *prompter) error {
 	if len(others) > 1 {
 		title = fmt.Sprintf("found %d other Codastre installs:", len(others))
 	}
-	fmt.Fprintln(p.out, p.style.warn(title))
+	fmt.Fprintln(p.out, p.style.Warn(title))
 	for _, other := range others {
-		fmt.Fprintf(p.out, "    • %s  %s\n", displayPath(other.path), p.style.dim(versionLabel(other.version)))
+		fmt.Fprintf(p.out, "    • %s  %s\n", displayPath(other.path), p.style.Dim(versionLabel(other.version)))
 	}
 
 	var updatable []otherInstall
 	for _, other := range others {
 		if other.viaBrew {
-			fmt.Fprintln(p.out, p.style.dim("  "+displayPath(other.path)+" came from Homebrew: run `brew uninstall codastre` to remove it"))
+			fmt.Fprintln(p.out, p.style.Dim("  "+displayPath(other.path)+" came from Homebrew: run `brew uninstall codastre` to remove it"))
 			continue
 		}
 		updatable = append(updatable, other)
@@ -67,7 +67,7 @@ func setupOtherInstalls(p *prompter) error {
 
 	target := thisVersionName()
 	if p.yes {
-		fmt.Fprintln(p.out, p.style.dim("--yes doesn't change them. To update them yourself:"))
+		fmt.Fprintln(p.out, p.style.Dim("--yes doesn't change them. To update them yourself:"))
 		for _, other := range updatable {
 			fmt.Fprintln(p.out, "  "+replaceCommand(other, current))
 		}
@@ -84,17 +84,17 @@ func setupOtherInstalls(p *prompter) error {
 	if !update {
 		for _, other := range updatable {
 			if other.shadowsUs {
-				fmt.Fprintln(p.out, p.style.warn("kept: `codastre` still runs the old one ("+versionLabel(other.version)+")"))
+				fmt.Fprintln(p.out, p.style.Warn("kept: `codastre` still runs the old one ("+versionLabel(other.version)+")"))
 			}
 		}
 		return nil
 	}
 	for _, other := range updatable {
 		if err := replaceInstall(p, other, current); err != nil {
-			fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not update %s: %v", displayPath(other.path), err)))
+			fmt.Fprintln(p.out, p.style.Warn(fmt.Sprintf("could not update %s: %v", displayPath(other.path), err)))
 			continue
 		}
-		fmt.Fprintln(p.out, p.style.ok(fmt.Sprintf("updated %s to %s", displayPath(other.path), target)))
+		fmt.Fprintln(p.out, p.style.OK(fmt.Sprintf("updated %s to %s", displayPath(other.path), target)))
 	}
 	return nil
 }
@@ -177,7 +177,7 @@ func replaceInstall(p *prompter, other otherInstall, current string) error {
 	err := pointInstallAt(other.path, current)
 	if errors.Is(err, fs.ErrPermission) {
 		command := replacementArgs(other.path, current)
-		fmt.Fprintln(p.out, p.style.dim("needs your password (sudo "+strings.Join(command, " ")+")"))
+		fmt.Fprintln(p.out, p.style.Dim("needs your password (sudo "+strings.Join(command, " ")+")"))
 		return runSudo(p, command...)
 	}
 	return err

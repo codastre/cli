@@ -55,7 +55,7 @@ func (p *prompter) chooseWithArrows(question string, options []option, selected 
 	}
 	defer term.Restore(fd, saved)
 
-	fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.dim("(↑/↓ then Enter)"))
+	fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.Dim("(↑/↓ then Enter)"))
 	p.drawOptions(options, selected, false)
 
 	key := make([]byte, 8)
@@ -71,7 +71,7 @@ func (p *prompter) chooseWithArrows(question string, options []option, selected 
 			p.drawOptions(options, selected, true)
 		case selectionConfirmed:
 			p.eraseLines(len(options) + 1)
-			fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.bold(options[selected].label))
+			fmt.Fprintf(p.screen, "%s%s %s\r\n", stepIndent, question, p.style.Bold(options[selected].label))
 			return selected, true
 		case selectionCancelled:
 			p.eraseLines(len(options) + 1)
@@ -91,11 +91,11 @@ func (p *prompter) drawOptions(options []option, selected int, redraw bool) {
 	for i, opt := range options {
 		marker, label := "  ", opt.label
 		if i == selected {
-			marker, label = p.style.accent("❯ "), p.style.bold(opt.label)
+			marker, label = p.style.Accent("❯ "), p.style.Bold(opt.label)
 		}
 		hint := ""
 		if opt.hint != "" {
-			hint = "  " + p.style.dim(opt.hint)
+			hint = "  " + p.style.Dim(opt.hint)
 		}
 		fmt.Fprintf(p.screen, "\r\x1b[2K%s%s%s%s\r\n", stepIndent, marker, label, hint)
 	}
@@ -127,9 +127,9 @@ func moveSelection(selected, count int, key string) (int, selectionOutcome) {
 func (p *prompter) chooseByNumber(question string, options []option, preselected int) int {
 	fmt.Fprintln(p.out, question)
 	for i, opt := range options {
-		fmt.Fprintf(p.out, "  %d. %s  %s\n", i+1, opt.label, p.style.dim(opt.hint))
+		fmt.Fprintf(p.out, "  %d. %s  %s\n", i+1, opt.label, p.style.Dim(opt.hint))
 	}
-	fmt.Fprintf(p.out, "Number %s ", p.style.dim(fmt.Sprintf("[%d] (%s to skip)", preselected+1, skipAnswer)))
+	fmt.Fprintf(p.out, "Number %s ", p.style.Dim(fmt.Sprintf("[%d] (%s to skip)", preselected+1, skipAnswer)))
 	line, err := p.in.ReadString('\n')
 	p.answered()
 	answer := strings.TrimSpace(line)

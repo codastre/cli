@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/codastre/cli/internal/termui"
 )
 
 func newPrompter(input string, yes bool) (*prompter, *bytes.Buffer) {
@@ -58,7 +60,7 @@ func fakeSetupLookPath(t *testing.T, missing ...string) {
 
 func TestSetupPrereqsNeedsGit(t *testing.T) {
 	fakeSetupLookPath(t, "git")
-	if err := setupPrereqs(&bytes.Buffer{}, setupStyle{}); err == nil {
+	if err := setupPrereqs(&bytes.Buffer{}, termui.Style{}); err == nil {
 		t.Fatal("want an error without git")
 	}
 }
@@ -66,7 +68,7 @@ func TestSetupPrereqsNeedsGit(t *testing.T) {
 func TestSetupPrereqsWarnsButContinues(t *testing.T) {
 	fakeSetupLookPath(t, "node")
 	out := &bytes.Buffer{}
-	if err := setupPrereqs(out, setupStyle{}); err != nil {
+	if err := setupPrereqs(out, termui.Style{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"✓ git", "! node", "node not found"} {
@@ -112,7 +114,7 @@ func TestFirstName(t *testing.T) {
 
 func TestWithProgressShowsEachStepThenTheCapturedOutput(t *testing.T) {
 	screen, out := &bytes.Buffer{}, &bytes.Buffer{}
-	p := &prompter{out: out, screen: screen, style: setupStyle{color: true}}
+	p := &prompter{out: out, screen: screen, style: termui.Style{Color: true}}
 
 	err := p.withProgress("Installing for pi…", func(w io.Writer, track stepTracker) error {
 		track("Downloading the Codastre skills")(nil, "")
@@ -122,7 +124,7 @@ func TestWithProgressShowsEachStepThenTheCapturedOutput(t *testing.T) {
 	})
 
 	for _, want := range []string{"✓ Downloading the Codastre skills", "! Refreshing the plugin marketplace", "└ Failed to add marketplace: source differs"} {
-		if !strings.Contains(stripANSI(screen.String()), want) {
+		if !strings.Contains(termui.StripANSI(screen.String()), want) {
 			t.Errorf("screen missing %q: %q", want, screen)
 		}
 	}
@@ -163,12 +165,12 @@ func TestDescribeCommand(t *testing.T) {
 
 func TestNextStepsGreetsByFirstName(t *testing.T) {
 	out := &bytes.Buffer{}
-	printNextSteps(out, setupStyle{}, "Bruno", "Restart pi to load Codastre.")
+	printNextSteps(out, termui.Style{}, "Bruno", "Restart pi to load Codastre.")
 	if !strings.Contains(out.String(), "Bruno, you're all set! 🎉") {
 		t.Fatalf("got:\n%s", out)
 	}
 	out.Reset()
-	printNextSteps(out, setupStyle{}, "", "Restart pi to load Codastre.")
+	printNextSteps(out, termui.Style{}, "", "Restart pi to load Codastre.")
 	if !strings.Contains(out.String(), "You're all set! 🎉") {
 		t.Fatalf("got:\n%s", out)
 	}

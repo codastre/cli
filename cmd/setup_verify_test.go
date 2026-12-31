@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/codastre/cli/internal/termui"
 )
 
 const doctorReport = `[ok  ] server reachable  HTTP 200
@@ -24,7 +26,7 @@ func TestVerifyKeepsWhatMattersAndIgnoresRunningOutsideARepo(t *testing.T) {
 	var lines []string
 	failed := 0
 	for _, finding := range parseDoctor(doctorReport) {
-		line, isFailure := verifyLine(setupStyle{}, finding)
+		line, isFailure := verifyLine(termui.Style{}, finding)
 		if line != "" {
 			lines = append(lines, line)
 		}
@@ -51,7 +53,7 @@ func TestVerifyKeepsWhatMattersAndIgnoresRunningOutsideARepo(t *testing.T) {
 func TestVerifyShowsRealErrors(t *testing.T) {
 	findings := parseDoctor("[err ] auth  API key invalid\n[err ] languages  probe failed\n")
 	for _, finding := range findings {
-		if line, isFailure := verifyLine(setupStyle{}, finding); line == "" || !isFailure {
+		if line, isFailure := verifyLine(termui.Style{}, finding); line == "" || !isFailure {
 			t.Errorf("%+v should be shown as a failure", finding)
 		}
 	}
@@ -90,7 +92,7 @@ func TestVerifyIgnoresARepoWithNoRemote(t *testing.T) {
 	if len(findings) != 1 {
 		t.Fatalf("want one finding, got %+v", findings)
 	}
-	if line, isFailure := verifyLine(setupStyle{}, findings[0]); line != "" || isFailure {
+	if line, isFailure := verifyLine(termui.Style{}, findings[0]); line != "" || isFailure {
 		t.Fatalf("a repo with no remote should not fail setup, got %q", line)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/codastre/cli/internal/termui"
 )
 
 type doctorFinding struct {
@@ -79,7 +81,7 @@ func parseDoctor(report string) []doctorFinding {
 	return findings
 }
 
-func verifyLine(st setupStyle, finding doctorFinding) (line string, isFailure bool) {
+func verifyLine(st termui.Style, finding doctorFinding) (line string, isFailure bool) {
 	if strings.Contains(finding.detail, notInARepo) || strings.Contains(finding.detail, repoWithNoRemote) {
 		return "", false
 	}
@@ -96,19 +98,19 @@ func verifyLine(st setupStyle, finding doctorFinding) (line string, isFailure bo
 	}
 	detail := ""
 	if finding.detail != "" {
-		detail = "  " + st.dim(finding.detail)
+		detail = "  " + st.Dim(finding.detail)
 	}
 	switch finding.status {
 	case "ok":
-		return st.ok(label) + detail, false
+		return st.OK(label) + detail, false
 	case "warn":
-		return st.warn(label) + detail, false
+		return st.Warn(label) + detail, false
 	default:
-		return st.fail(label) + detail, true
+		return st.Fail(label) + detail, true
 	}
 }
 
-func printNextSteps(out io.Writer, st setupStyle, name, reloadHint string) {
+func printNextSteps(out io.Writer, st termui.Style, name, reloadHint string) {
 	restart := reloadHint
 	if restart == "" {
 		restart = "Connect your agent: codastre connect <claude|pi|codex|opencode>"
@@ -117,12 +119,12 @@ func printNextSteps(out io.Writer, st setupStyle, name, reloadHint string) {
 	if name != "" {
 		allSet = name + ", you're all set! 🎉"
 	}
-	fmt.Fprint(out, "\n"+st.card([]string{
-		st.bold(allSet),
+	fmt.Fprint(out, "\n"+st.Card([]string{
+		st.Bold(allSet),
 		"",
 		"1. " + restart,
 		"2. Ask it something that spans repos, for example:",
-		st.accent("   \"How does the endpoint behind the statistics cash"),
-		st.accent("   flow chart work? What are the main repos it touches?\""),
+		st.Accent("   \"How does the endpoint behind the statistics cash"),
+		st.Accent("   flow chart work? What are the main repos it touches?\""),
 	}))
 }

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/codastre/cli/internal/termui"
 )
 
 func checkPathForApps(t *testing.T, shellFinds func(current string) string) string {
@@ -22,7 +24,7 @@ func checkPathForApps(t *testing.T, shellFinds func(current string) string) stri
 	t.Setenv("SHELL", "/bin/zsh")
 
 	out := &bytes.Buffer{}
-	setupPathForApps(&prompter{out: out, style: newSetupStyle(out)})
+	setupPathForApps(&prompter{out: out, style: termui.NewStyle(out)})
 	return out.String()
 }
 
@@ -79,7 +81,7 @@ func checkPathWithARealLoginShell(t *testing.T, profile string) string {
 	t.Setenv("PATH", installDir+":/usr/bin:/bin")
 
 	out := &bytes.Buffer{}
-	setupPathForApps(&prompter{out: out, style: newSetupStyle(out)})
+	setupPathForApps(&prompter{out: out, style: termui.NewStyle(out)})
 	return out.String()
 }
 

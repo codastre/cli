@@ -19,12 +19,12 @@ type repoFolder struct {
 
 func setupCheckouts(cmd *cobra.Command, p *prompter) error {
 	if n := len(checkouts.All()); n > 0 {
-		fmt.Fprintln(p.out, p.style.ok(countLabel(n, "registered checkout")+p.style.dim(" — add more with `codastre checkout scan <folder>`")))
+		fmt.Fprintln(p.out, p.style.OK(countLabel(n, "registered checkout")+p.style.Dim(" — add more with `codastre checkout scan <folder>`")))
 		return nil
 	}
 
-	fmt.Fprintln(p.out, p.style.dim("Codastre's server sends file and line locations, never code. If you have the repo"))
-	fmt.Fprintln(p.out, p.style.dim("cloned here, the CLI adds the code to each result, so your agent saves a step."))
+	fmt.Fprintln(p.out, p.style.Dim("Codastre's server sends file and line locations, never code. If you have the repo"))
+	fmt.Fprintln(p.out, p.style.Dim("cloned here, the CLI adds the code to each result, so your agent saves a step."))
 	fmt.Fprintln(p.out)
 
 	folders := foldersWithRepos(candidateRepoFolders())
@@ -44,12 +44,12 @@ func setupCheckouts(cmd *cobra.Command, p *prompter) error {
 
 	switch chosen := p.choose("Where do you keep your repos?", options, preselected); chosen {
 	case noChoice, skip:
-		fmt.Fprintln(p.out, p.style.warn("skipped — run `codastre checkout scan <folder>` later to get code in results"))
+		fmt.Fprintln(p.out, p.style.Warn("skipped — run `codastre checkout scan <folder>` later to get code in results"))
 		return nil
 	case anotherFolder:
 		root := p.ask("Folder where you keep your repos", "~")
 		if root == "" {
-			fmt.Fprintln(p.out, p.style.warn("skipped — run `codastre checkout scan <folder>` later to get code in results"))
+			fmt.Fprintln(p.out, p.style.Warn("skipped — run `codastre checkout scan <folder>` later to get code in results"))
 			return nil
 		}
 		return runCheckoutScan(cmd, []string{root})
@@ -57,7 +57,7 @@ func setupCheckouts(cmd *cobra.Command, p *prompter) error {
 		if err := runCheckoutScan(cmd, []string{folders[chosen].dir}); err != nil {
 			return err
 		}
-		fmt.Fprintln(p.out, p.style.dim("Keep these clones up to date (git pull) so the code matches the index."))
+		fmt.Fprintln(p.out, p.style.Dim("Keep these clones up to date (git pull) so the code matches the index."))
 		return nil
 	}
 }
