@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/codastre/cli/internal/mcpconfig"
 )
 
 type existingInstalls struct {
@@ -103,7 +105,7 @@ func detectInstalls(target string) existingInstalls {
 		}
 	}
 	for _, file := range globalAgentMCPFiles(target) {
-		if len(topLevelCodastreEntries(file)) > 0 {
+		if len(mcpConfigScanner().TopLevelEntries(file)) > 0 {
 			installs.everyFolder = true
 		}
 	}
@@ -111,50 +113,40 @@ func detectInstalls(target string) existingInstalls {
 	return installs
 }
 
-func globalAgentMCPFiles(target string) []mcpConfigFile {
+func globalAgentMCPFiles(target string) []mcpconfig.File {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil
 	}
 	switch target {
 	case "claude":
-		return []mcpConfigFile{{path: filepath.Join(home, ".claude.json"), tables: serverTablesUnder("mcpServers")}}
+		return []mcpconfig.File{{Path: filepath.Join(home, ".claude.json"), Tables: mcpconfig.ServerTablesUnder("mcpServers")}}
 	case "codex":
-		return []mcpConfigFile{{path: filepath.Join(home, ".codex", "config.toml"), format: tomlMCPConfig}}
+		return []mcpconfig.File{{Path: filepath.Join(home, ".codex", "config.toml"), Format: mcpconfig.TOML}}
 	case "opencode":
 		if dir, err := opencodeConfigDir(); err == nil {
-			return opencodeConfigFiles(dir, "")
+			return mcpconfig.OpencodeFiles(dir, "")
 		}
 	case "pi":
 		if dir, err := piAgentDir(); err == nil {
-			return []mcpConfigFile{{path: filepath.Join(dir, "mcp.json"), tables: serverTablesUnder("mcpServers")}}
+			return []mcpconfig.File{{Path: filepath.Join(dir, "mcp.json"), Tables: mcpconfig.ServerTablesUnder("mcpServers")}}
 		}
 	}
 	return nil
 }
 
-func folderAgentMCPFiles(target, folder string) []mcpConfigFile {
+func folderAgentMCPFiles(target, folder string) []mcpconfig.File {
 	switch target {
 	case "claude":
-		return []mcpConfigFile{{path: filepath.Join(folder, claudeFolderMCPConfig), tables: serverTablesUnder("mcpServers")}}
+		return []mcpconfig.File{{Path: filepath.Join(folder, claudeFolderMCPConfig), Tables: mcpconfig.ServerTablesUnder("mcpServers")}}
 	case "codex":
-		return []mcpConfigFile{{path: filepath.Join(folder, codexFolderConfig), format: tomlMCPConfig}}
+		return []mcpconfig.File{{Path: filepath.Join(folder, codexFolderConfig), Format: mcpconfig.TOML}}
 	case "opencode":
-		return opencodeConfigFiles(filepath.Join(folder, opencodeFolderConfigDir), "")
+		return mcpconfig.OpencodeFiles(filepath.Join(folder, opencodeFolderConfigDir), "")
 	case "pi":
-		return []mcpConfigFile{{path: filepath.Join(folder, piFolderAgentDir, "mcp.json"), tables: serverTablesUnder("mcpServers")}}
+		return []mcpconfig.File{{Path: filepath.Join(folder, piFolderAgentDir, "mcp.json"), Tables: mcpconfig.ServerTablesUnder("mcpServers")}}
 	}
 	return nil
-}
-
-func topLevelCodastreEntries(file mcpConfigFile) []codastreMCPEntry {
-	var entries []codastreMCPEntry
-	for _, entry := range codastreMCPEntries(file) {
-		if !entry.inClaudeProject() {
-			entries = append(entries, entry)
-		}
-	}
-	return entries
 }
 
 func installedHint(target string) string {

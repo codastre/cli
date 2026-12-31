@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codastre/cli/internal/instructions"
 	"github.com/spf13/cobra"
 )
 
@@ -146,8 +147,8 @@ func TestRemoveEveryFolderInstallUndoesAPiInstall(t *testing.T) {
 func TestRemoveClaudeInstallsUninstallTheRightPluginScope(t *testing.T) {
 	home := isolateMCPConfigHome(t)
 	folder := t.TempDir()
-	writeTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), "# Mine\n\n"+instructionsBlock())
-	writeTestFile(t, filepath.Join(folder, claudeFolderInstructions), instructionsBlock())
+	writeTestFile(t, filepath.Join(home, ".claude", "CLAUDE.md"), "# Mine\n\n"+instructions.Block())
+	writeTestFile(t, filepath.Join(folder, claudeFolderInstructions), instructions.Block())
 	var uninstalled []string
 	original := uninstallClaudePlugin
 	t.Cleanup(func() { uninstallClaudePlugin = original })
@@ -174,22 +175,6 @@ func TestRemoveClaudeInstallsUninstallTheRightPluginScope(t *testing.T) {
 	}
 }
 
-func TestWithoutInstructionsKeepsTheUsersText(t *testing.T) {
-	block := instructionsBlock()
-	cases := map[string]string{
-		block:                         "",
-		"# Mine\n\n" + block:          "# Mine\n",
-		block + "\n# After\n":         "# After\n",
-		"# A\n\n" + block + "\n# B\n": "# A\n\n# B\n",
-		"no block here\n":             "no block here\n",
-	}
-	for input, want := range cases {
-		if got := withoutInstructions(input); got != want {
-			t.Errorf("withoutInstructions(%q) = %q, want %q", input, got, want)
-		}
-	}
-}
-
 func TestRemoveFolderInstallUndoesAnOpencode2FolderInstall(t *testing.T) {
 	srv := integrationsDiscoveryServer(t)
 	defer srv.Close()
@@ -203,7 +188,7 @@ func TestRemoveFolderInstallUndoesAnOpencode2FolderInstall(t *testing.T) {
 	if !strings.Contains(readTestFile(t, configPath), `"servers"`) {
 		t.Fatalf("opencode 2 should get the entry under mcp.servers:\n%s", readTestFile(t, configPath))
 	}
-	if len(topLevelCodastreEntries(folderAgentMCPFiles("opencode", folder)[0])) != 1 {
+	if len(mcpConfigScanner().TopLevelEntries(folderAgentMCPFiles("opencode", folder)[0])) != 1 {
 		t.Fatal("install detection should find the mcp.servers entry")
 	}
 	if err := rememberFolderInstall("opencode", folder); err != nil {

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/codastre/cli/internal/instructions"
+	"github.com/codastre/cli/internal/mcpconfig"
 	"github.com/spf13/cobra"
 )
 
@@ -37,29 +39,29 @@ func connectOpencode(cmd *cobra.Command, name, serverURL string) error {
 		return err
 	}
 	configDir := location.configDir
-	path := opencodeConfigFile(configDir)
+	path := mcpconfig.OpencodeConfigFile(configDir)
 	isOpencode2 := opencodeMajorVersion(cmd) >= opencodeServersShapeMajor
-	update, err := writeOpencodeMCPEntry(path, name, opencodeEntry(serverURL), isOpencode2)
+	update, err := mcpconfig.WriteOpencodeMCPEntry(path, name, opencodeEntry(serverURL), isOpencode2)
 	if err != nil {
 		return err
 	}
 	verb := "Wrote"
-	if update.existed {
+	if update.Existed {
 		verb = "Updated"
 	}
 	fmt.Fprintf(out, "%s MCP server %q → %s\n", verb, name, path)
-	if update.previous["type"] == "remote" {
+	if update.Previous["type"] == "remote" {
 		fmt.Fprintln(out, "Replaced the remote entry and its plain-text API key with the local `codastre serve` proxy.")
 	}
 
 	if !connectNoInstructions {
-		result, err := writeInstructions(location.instructionsFile)
+		result, err := instructions.Write(location.instructionsFile)
 		if err != nil {
 			return err
 		}
 		printInstructionsResult(out, result)
 		if location.folder != "" {
-			if err := addOpencodeInstructionsFile(path, location.instructionsFile); err != nil {
+			if err := mcpconfig.AddOpencodeInstructionsFile(path, location.instructionsFile); err != nil {
 				return err
 			}
 		}

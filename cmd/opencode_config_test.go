@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codastre/cli/internal/mcpconfig"
 	"github.com/tailscale/hujson"
 )
 
@@ -41,7 +42,7 @@ func parseOpencodeConfig(t *testing.T, path string) map[string]any {
 		t.Fatalf("written config is not valid JSONC: %v\n%s", err, raw)
 	}
 	var config map[string]any
-	if err := json.Unmarshal(standardJSON(value), &config); err != nil {
+	if err := json.Unmarshal(mcpconfig.StandardJSON(value), &config); err != nil {
 		t.Fatal(err)
 	}
 	return config

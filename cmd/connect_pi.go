@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/codastre/cli/internal/instructions"
 	"github.com/spf13/cobra"
 )
 
@@ -47,7 +48,7 @@ func connectPi(cmd *cobra.Command, name, serverURL string) error {
 	fmt.Fprintf(out, "%s MCP server %q → %s\n", verb, name, mcpPath)
 
 	if !connectNoInstructions {
-		result, err := writeInstructions(instructionsFile)
+		result, err := instructions.Write(instructionsFile)
 		if err != nil {
 			return err
 		}
@@ -140,25 +141,6 @@ func piContextFilePath(agentDir string) string {
 		}
 	}
 	return filepath.Join(agentDir, "AGENTS.md")
-}
-
-func writeFileAtomically(path string, content []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(content); err != nil {
-		tmp.Close()
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	if err := os.Chmod(tmp.Name(), perm); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 func installCodastreSkills(cmd *cobra.Command, skillsDir, serverURL string) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codastre/cli/internal/instructions"
 	"github.com/spf13/cobra"
 )
 
@@ -29,11 +30,11 @@ func TestConnectOpencodeWithDirInstallsInsideTheFolderOnly(t *testing.T) {
 	runConnectOpencode(t, srv.URL)
 
 	config := readTestFile(t, filepath.Join(folder, ".opencode", "opencode.json"))
-	instructions := filepath.Join(folder, opencodeFolderInstructions)
-	if !strings.Contains(config, `"codastre"`) || !strings.Contains(config, instructions) {
+	instructionsFile := filepath.Join(folder, opencodeFolderInstructions)
+	if !strings.Contains(config, `"codastre"`) || !strings.Contains(config, instructionsFile) {
 		t.Fatalf("the MCP entry and the instructions file should be in the folder's opencode.json:\n%s", config)
 	}
-	if !strings.Contains(readTestFile(t, instructions), instructionsBeginLine()) {
+	if !strings.Contains(readTestFile(t, instructionsFile), instructions.BeginLine()) {
 		t.Fatal("the instructions should be in <folder>/.opencode/codastre.md")
 	}
 	if fileExists(filepath.Join(folder, "AGENTS.md")) {
@@ -47,7 +48,7 @@ func TestConnectOpencodeWithDirInstallsInsideTheFolderOnly(t *testing.T) {
 	}
 
 	runConnectOpencode(t, srv.URL)
-	if strings.Count(readTestFile(t, filepath.Join(folder, ".opencode", "opencode.json")), instructions) != 1 {
+	if strings.Count(readTestFile(t, filepath.Join(folder, ".opencode", "opencode.json")), instructionsFile) != 1 {
 		t.Fatal("re-running should not list the instructions file twice")
 	}
 }
@@ -87,7 +88,7 @@ func TestConnectPiWithDirWritesTheFolderPiDir(t *testing.T) {
 	if !strings.Contains(readTestFile(t, filepath.Join(folder, ".pi", "mcp.json")), `"codastre"`) {
 		t.Fatal("the MCP server should be in <folder>/.pi/mcp.json")
 	}
-	if !strings.Contains(readTestFile(t, filepath.Join(folder, piFolderInstructions)), instructionsBeginLine()) {
+	if !strings.Contains(readTestFile(t, filepath.Join(folder, piFolderInstructions)), instructions.BeginLine()) {
 		t.Fatal("the instructions should be in <folder>/.pi/APPEND_SYSTEM.md")
 	}
 	if _, err := os.Stat(globalDir); err == nil {
@@ -113,7 +114,7 @@ func TestConnectClaudeWithDirWritesInsideTheFolder(t *testing.T) {
 	if !strings.Contains(readTestFile(t, filepath.Join(folder, claudeFolderMCPConfig)), `"codastre"`) {
 		t.Fatal("without the plugin, the MCP server should be in <folder>/.mcp.json")
 	}
-	if !strings.Contains(readTestFile(t, filepath.Join(folder, claudeFolderInstructions)), instructionsBeginLine()) {
+	if !strings.Contains(readTestFile(t, filepath.Join(folder, claudeFolderInstructions)), instructions.BeginLine()) {
 		t.Fatal("the instructions should be in <folder>/.claude/rules/codastre.md")
 	}
 	if fileExists(filepath.Join(home, ".claude", "CLAUDE.md")) || fileExists(filepath.Join(home, ".claude.json")) {

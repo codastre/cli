@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codastre/cli/internal/instructions"
 	"github.com/spf13/cobra"
 )
 
@@ -73,7 +74,7 @@ func TestConnectOpencodeWritesEntryInstructionsAndSkills(t *testing.T) {
 	}
 
 	agents, _ := os.ReadFile(filepath.Join(configDir, "AGENTS.md"))
-	if !strings.HasPrefix(string(agents), "# My rules\n") || !strings.Contains(string(agents), instructionsBeginLine()) {
+	if !strings.HasPrefix(string(agents), "# My rules\n") || !strings.Contains(string(agents), instructions.BeginLine()) {
 		t.Fatalf("AGENTS.md should keep user content and gain the block:\n%s", agents)
 	}
 
@@ -101,7 +102,7 @@ func TestConnectOpencodeRerunRefreshesSkillsAndKeepsOneBlock(t *testing.T) {
 	second := runConnectOpencode(t, srv.URL)
 
 	agents, _ := os.ReadFile(filepath.Join(configDir, "AGENTS.md"))
-	if strings.Count(string(agents), instructionsBeginPrefix) != 1 {
+	if strings.Count(string(agents), instructions.BeginPrefix) != 1 {
 		t.Fatalf("block duplicated:\n%s", agents)
 	}
 	if skill, _ := os.ReadFile(staleSkill); string(skill) == "stale" {

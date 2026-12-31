@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func isolateMCPConfigHome(t *testing.T, repos ...string) string {
@@ -93,95 +92,6 @@ func TestSetupStaleMCPConfigsNeverEditsUnderYes(t *testing.T) {
 	}
 }
 
-func TestStaleCodastreMCPEntriesSkipsAWorkingGlobalEntry(t *testing.T) {
-	home := isolateMCPConfigHome(t)
-	binary := fakeInstall(t, t.TempDir(), "0.30.0")
-	writeTestFile(t, filepath.Join(home, ".claude.json"), `{
-  "mcpServers": {"codastre": {"type": "stdio", "command": "`+binary+`", "args": ["serve"]}},
-  "projects": {
-    "/work/control-web": {"mcpServers": {"codastre-dev": {"type": "stdio", "command": "`+binary+`"}}}
-  }
-}`)
-
-	stale := staleCodastreMCPEntries(globalMCPConfigFiles())
-
-	if len(stale) != 1 || stale[0].name != "codastre-dev" || stale[0].overridesIn != "/work/control-web" {
-		t.Fatalf("only the per-project entry overrides the global setup, got %+v", stale)
-	}
-}
-
-func TestRemoveCodastreMCPEntryRemovesAClaudeProjectEntry(t *testing.T) {
-	home := isolateMCPConfigHome(t)
-	config := filepath.Join(home, ".claude.json")
-	writeTestFile(t, config, `{"projects": {"/work/control-web": {"mcpServers": {"codastre": {"command": "/gone/codastre"}}}}}`)
-
-	stale := staleCodastreMCPEntries(globalMCPConfigFiles())
-	if len(stale) != 1 {
-		t.Fatalf("want one stale entry, got %+v", stale)
-	}
-	if _, err := removeCodastreMCPEntry(stale[0]); err != nil {
-		t.Fatal(err)
-	}
-
-	if updated := readTestFile(t, config); strings.Contains(updated, "codastre") || !strings.Contains(updated, "/work/control-web") {
-		t.Fatalf("only the codastre entry should be removed:\n%s", updated)
-	}
-}
-
-func TestRemoveCodastreMCPEntryRemovesACodexServerAndItsSubtables(t *testing.T) {
-	repo := t.TempDir()
-	isolateMCPConfigHome(t, repo)
-	config := filepath.Join(repo, ".codex", "config.toml")
-	writeTestFile(t, config, `model = "o4"
-
-[mcp_servers.codastre]
-command = "/gone/codastre"
-args = ["serve"]
-
-[mcp_servers.codastre.env]
-CODASTRE_CLIENT = "codex"
-
-[mcp_servers.github]
-command = "github-mcp"
-`)
-
-	stale := staleCodastreMCPEntries(repoMCPConfigFiles(repo))
-	if len(stale) != 1 || stale[0].name != "codastre" {
-		t.Fatalf("want the codastre server, got %+v", stale)
-	}
-	if _, err := removeCodastreMCPEntry(stale[0]); err != nil {
-		t.Fatal(err)
-	}
-
-	updated := readTestFile(t, config)
-	if strings.Contains(updated, "codastre") || !strings.Contains(updated, "[mcp_servers.github]") || !strings.Contains(updated, `model = "o4"`) {
-		t.Fatalf("only the codastre server should be removed:\n%s", updated)
-	}
-}
-
-func TestBackupConfigFileKeepsTheOlderBackupFromTheSameSecond(t *testing.T) {
-	original := configBackupClock
-	t.Cleanup(func() { configBackupClock = original })
-	frozen := time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC)
-	configBackupClock = func() time.Time { return frozen }
-	config := filepath.Join(t.TempDir(), "mcp.json")
-
-	writeTestFile(t, config, "first")
-	first, err := backupConfigFile(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, config, "second")
-	second, err := backupConfigFile(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if first != second || readTestFile(t, first) != "first" {
-		t.Fatalf("the backup should keep the content from before the first edit, got %q", readTestFile(t, first))
-	}
-}
-
 func TestRemoveJSONEntryBacksUpTheFileFirst(t *testing.T) {
 	config := filepath.Join(t.TempDir(), ".claude.json")
 	writeTestFile(t, config, `{"mcpServers": {"codastre": {"command": "codastre"}}}`)
@@ -215,59 +125,13 @@ func TestDirsWithGitMetadataFindsClonesAndWorktreesButSkipsDependencies(t *testi
 	}
 }
 
-func TestStaleCodastreMCPEntriesKeepsARepoInstallOfThisBinary(t *testing.T) {
-	repo := t.TempDir()
-	isolateMCPConfigHome(t, repo)
-	binary := fakeInstall(t, t.TempDir(), "0.30.0")
-	original := currentExecutable
-	t.Cleanup(func() { currentExecutable = original })
-	currentExecutable = func() (string, error) { return filepath.EvalSymlinks(binary) }
-	writeTestFile(t, filepath.Join(repo, ".opencode", "opencode.json"),
-		`{"mcp": {"codastre": {"type": "local", "command": ["`+binary+`", "serve"]}}}`)
-	writeTestFile(t, filepath.Join(repo, ".mcp.json"),
-		`{"mcpServers": {"codastre": {"type": "http", "url": "https://codastre.example.test/mcp"}}}`)
-
-	stale := staleCodastreMCPEntries(repoMCPConfigFiles(repo))
-
-	if len(stale) != 1 || filepath.Base(stale[0].file.path) != ".mcp.json" {
-		t.Fatalf("only the entry that doesn't run this binary overrides the setup, got %+v", stale)
-	}
-}
-
 func TestCodastreMCPEntryLocationNamesTheClaudeProject(t *testing.T) {
 	home := isolateMCPConfigHome(t)
 	writeTestFile(t, filepath.Join(home, ".claude.json"), `{"projects": {"/work/control-web": {"mcpServers": {"codastre": {"command": "/gone/codastre"}}}}}`)
 
-	stale := staleCodastreMCPEntries(globalMCPConfigFiles())
+	stale := mcpConfigScanner().StaleEntries(globalMCPConfigFiles())
 
-	if len(stale) != 1 || stale[0].location() != "~/.claude.json (project /work/control-web)" {
+	if len(stale) != 1 || mcpEntryLocation(stale[0]) != "~/.claude.json (project /work/control-web)" {
 		t.Fatalf("the location should name the project, got %+v", stale)
-	}
-}
-
-func TestRemoveCodastreMCPEntryRemovesAnOpencode2ServersEntry(t *testing.T) {
-	repo := t.TempDir()
-	isolateMCPConfigHome(t, repo)
-	config := filepath.Join(repo, "opencode.json")
-	writeTestFile(t, config, `{
-  "mcp": {
-    "servers": {
-      "codastre": {"type": "local", "command": ["/gone/codastre", "serve"], "disabled": false},
-      "github": {"type": "remote", "url": "https://example.test/mcp"},
-    },
-  },
-}
-`)
-
-	stale := staleCodastreMCPEntries(repoMCPConfigFiles(repo))
-	if len(stale) != 1 || strings.Join(stale[0].tablePointer, ".") != "mcp.servers" {
-		t.Fatalf("want the stale entry under mcp.servers, got %+v", stale)
-	}
-	if _, err := removeCodastreMCPEntry(stale[0]); err != nil {
-		t.Fatal(err)
-	}
-
-	if updated := readTestFile(t, config); strings.Contains(updated, "codastre") || !strings.Contains(updated, `"github"`) {
-		t.Fatalf("only the codastre entry should be removed:\n%s", updated)
 	}
 }

@@ -1,4 +1,4 @@
-package cmd
+package mcpconfig
 
 import (
 	"encoding/json"
@@ -18,45 +18,43 @@ const (
 	newOpencodeConfigFileMode fs.FileMode = 0o600
 )
 
-var opencodeConfigNames = []string{"opencode.json", "opencode.jsonc"}
-
-func opencodeConfigFile(configDir string) string {
-	for _, name := range opencodeConfigNames {
+func OpencodeConfigFile(configDir string) string {
+	for _, name := range OpencodeConfigNames {
 		if path := filepath.Join(configDir, name); fileExists(path) {
 			return path
 		}
 	}
-	return filepath.Join(configDir, opencodeConfigNames[0])
+	return filepath.Join(configDir, OpencodeConfigNames[0])
 }
 
-type opencodeMCPUpdate struct {
-	previous map[string]any
-	existed  bool
+type OpencodeMCPUpdate struct {
+	Previous map[string]any
+	Existed  bool
 }
 
-func writeOpencodeMCPEntry(path, name string, entry map[string]any, preferServersShape bool) (opencodeMCPUpdate, error) {
+func WriteOpencodeMCPEntry(path, name string, entry map[string]any, preferServersShape bool) (OpencodeMCPUpdate, error) {
 	content, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return opencodeMCPUpdate{}, fmt.Errorf("read %s: %w", path, err)
+		return OpencodeMCPUpdate{}, fmt.Errorf("read %s: %w", path, err)
 	}
 	if strings.TrimSpace(string(content)) == "" {
 		content = []byte("{}\n")
 	}
 	root, err := hujson.Parse(content)
 	if err != nil {
-		return opencodeMCPUpdate{}, fmt.Errorf("parse %s: %w", path, err)
+		return OpencodeMCPUpdate{}, fmt.Errorf("parse %s: %w", path, err)
 	}
 	update, err := upsertOpencodeMCPEntry(&root, name, entry, preferServersShape)
 	if err != nil {
 		return update, fmt.Errorf("update %s: %w", path, err)
 	}
-	return update, writeOpencodeConfig(path, root.Pack())
+	return update, WriteOpencodeConfig(path, root.Pack())
 }
 
-func upsertOpencodeMCPEntry(root *hujson.Value, name string, entry map[string]any, preferServersShape bool) (opencodeMCPUpdate, error) {
+func upsertOpencodeMCPEntry(root *hujson.Value, name string, entry map[string]any, preferServersShape bool) (OpencodeMCPUpdate, error) {
 	rootObject, ok := root.Value.(*hujson.Object)
 	if !ok {
-		return opencodeMCPUpdate{}, errors.New("the config is not a JSON object")
+		return OpencodeMCPUpdate{}, errors.New("the config is not a JSON object")
 	}
 	memberIndent, unit := objectIndent(rootObject, "", defaultJSONIndentUnit)
 	if preferServersShape || hasServersShape(root) {
@@ -68,25 +66,25 @@ func upsertOpencodeMCPEntry(root *hujson.Value, name string, entry map[string]an
 	mcpObject, err := mcpObjectOf(root)
 	switch {
 	case err != nil:
-		return opencodeMCPUpdate{}, err
+		return OpencodeMCPUpdate{}, err
 	case mcpObject == nil:
-		return opencodeMCPUpdate{}, appendJSONMember(rootObject, "", unit, "mcp", map[string]any{name: entry})
+		return OpencodeMCPUpdate{}, appendJSONMember(rootObject, "", unit, "mcp", map[string]any{name: entry})
 	default:
-		return opencodeMCPUpdate{}, appendJSONMember(mcpObject, memberIndent, unit, name, entry)
+		return OpencodeMCPUpdate{}, appendJSONMember(mcpObject, memberIndent, unit, name, entry)
 	}
 }
 
 func upsertServersShapeEntry(root *hujson.Value, rootObject *hujson.Object, name string, entry map[string]any,
-	memberIndent, unit string) (opencodeMCPUpdate, error) {
+	memberIndent, unit string) (OpencodeMCPUpdate, error) {
 	serversEntry := serversShapeEntry(entry)
 	mcpObject, err := mcpObjectOf(root)
 	if err != nil {
-		return opencodeMCPUpdate{}, err
+		return OpencodeMCPUpdate{}, err
 	}
-	update := opencodeMCPUpdate{}
+	update := OpencodeMCPUpdate{}
 	if mcpObject != nil {
 		if previous, removed := removeJSONMember(mcpObject, name); removed {
-			update = opencodeMCPUpdate{previous: previous, existed: true}
+			update = OpencodeMCPUpdate{Previous: previous, Existed: true}
 		}
 	}
 	if existing := root.Find("/mcp/servers/" + name); existing != nil {
@@ -126,10 +124,10 @@ func hasServersShape(root *hujson.Value) bool {
 func removeJSONMember(object *hujson.Object, key string) (previous map[string]any, removed bool) {
 	for i, member := range object.Members {
 		var memberName string
-		if json.Unmarshal(standardJSON(member.Name), &memberName) != nil || memberName != key {
+		if json.Unmarshal(StandardJSON(member.Name), &memberName) != nil || memberName != key {
 			continue
 		}
-		_ = json.Unmarshal(standardJSON(member.Value), &previous)
+		_ = json.Unmarshal(StandardJSON(member.Value), &previous)
 		isLast := i == len(object.Members)-1
 		object.Members = append(object.Members[:i], object.Members[i+1:]...)
 		if isLast && i > 0 {
@@ -142,7 +140,7 @@ func removeJSONMember(object *hujson.Object, key string) (previous map[string]an
 
 func isLegacyMCPEntry(servers *hujson.Value) bool {
 	var probe struct{ Type string }
-	return json.Unmarshal(standardJSON(*servers), &probe) == nil && probe.Type != ""
+	return json.Unmarshal(StandardJSON(*servers), &probe) == nil && probe.Type != ""
 }
 
 func serversShapeEntry(entry map[string]any) map[string]any {
@@ -155,9 +153,9 @@ func serversShapeEntry(entry map[string]any) map[string]any {
 	return serversEntry
 }
 
-func replaceJSONValue(target *hujson.Value, entry map[string]any, indent, unit string) (opencodeMCPUpdate, error) {
-	update := opencodeMCPUpdate{existed: true}
-	_ = json.Unmarshal(standardJSON(*target), &update.previous)
+func replaceJSONValue(target *hujson.Value, entry map[string]any, indent, unit string) (OpencodeMCPUpdate, error) {
+	update := OpencodeMCPUpdate{Existed: true}
+	_ = json.Unmarshal(StandardJSON(*target), &update.Previous)
 	replacement, err := indentedJSONValue(entry, indent, unit)
 	if err != nil {
 		return update, err
@@ -209,24 +207,24 @@ func indentedJSONValue(value any, indent, unit string) (hujson.Value, error) {
 	return hujson.Parse(encoded)
 }
 
-func standardJSON(value hujson.Value) []byte {
+func StandardJSON(value hujson.Value) []byte {
 	clone := value.Clone()
 	clone.Standardize()
 	return clone.Pack()
 }
 
-func writeOpencodeConfig(path string, content []byte) error {
-	target, mode := writeTarget(path)
+func WriteOpencodeConfig(path string, content []byte) error {
+	target, mode := WriteTarget(path)
 	if !fileExists(target) {
 		mode = newOpencodeConfigFileMode
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(target), err)
 	}
-	return writeFileAtomically(target, content, mode)
+	return WriteFileAtomically(target, content, mode)
 }
 
-func addOpencodeInstructionsFile(path, instructionsFile string) error {
+func AddOpencodeInstructionsFile(path, instructionsFile string) error {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -238,7 +236,7 @@ func addOpencodeInstructionsFile(path, instructionsFile string) error {
 	var config struct {
 		Instructions *[]string `json:"instructions"`
 	}
-	if err := json.Unmarshal(standardJSON(root), &config); err != nil {
+	if err := json.Unmarshal(StandardJSON(root), &config); err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 	operation := map[string]any{"op": "add", "path": "/instructions", "value": []string{instructionsFile}}
@@ -256,5 +254,5 @@ func addOpencodeInstructionsFile(path, instructionsFile string) error {
 		return fmt.Errorf("update %s: %w", path, err)
 	}
 	root.Format()
-	return writeOpencodeConfig(path, root.Pack())
+	return WriteOpencodeConfig(path, root.Pack())
 }

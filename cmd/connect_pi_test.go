@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codastre/cli/internal/instructions"
 	"github.com/spf13/cobra"
 )
 
@@ -98,7 +99,7 @@ func TestConnectPiWritesEntrySectionAndSkills(t *testing.T) {
 	}
 
 	agents, _ := os.ReadFile(filepath.Join(agentDir, "AGENTS.md"))
-	if !strings.HasPrefix(string(agents), "# My rules\n") || !strings.Contains(string(agents), instructionsBeginLine()) {
+	if !strings.HasPrefix(string(agents), "# My rules\n") || !strings.Contains(string(agents), instructions.BeginLine()) {
 		t.Fatalf("AGENTS.md should keep user content and gain the block:\n%s", agents)
 	}
 
@@ -127,7 +128,7 @@ func TestConnectPiIsIdempotent(t *testing.T) {
 	second := runConnectPi(t, srv.URL)
 
 	agents, _ := os.ReadFile(filepath.Join(agentDir, "AGENTS.md"))
-	if strings.Count(string(agents), instructionsBeginPrefix) != 1 {
+	if strings.Count(string(agents), instructions.BeginPrefix) != 1 {
 		t.Fatalf("block duplicated:\n%s", agents)
 	}
 	if !strings.Contains(second, "Updated MCP server") {

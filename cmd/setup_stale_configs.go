@@ -1,14 +1,13 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/codastre/cli/internal/checkouts"
-	"github.com/tailscale/hujson"
+	"github.com/codastre/cli/internal/mcpconfig"
 )
 
 var setupReposToScan = reposToScanForMCPConfigs
@@ -16,9 +15,9 @@ var setupReposToScan = reposToScanForMCPConfigs
 func setupStaleMCPConfigs(p *prompter) {
 	files := globalMCPConfigFiles()
 	for _, repo := range setupReposToScan() {
-		files = append(files, repoMCPConfigFiles(repo)...)
+		files = append(files, mcpconfig.RepoFiles(repo)...)
 	}
-	stale := staleCodastreMCPEntries(files)
+	stale := mcpConfigScanner().StaleEntries(files)
 	if len(stale) == 0 {
 		fmt.Fprintln(p.out, p.style.ok("no leftover Codastre MCP configs"))
 		return
@@ -27,7 +26,7 @@ func setupStaleMCPConfigs(p *prompter) {
 	fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("found %s that agents would pick up instead of this setup:",
 		countLabel(len(stale), "leftover Codastre MCP config"))))
 	for _, entry := range stale {
-		fmt.Fprintf(p.out, "    • %s  %s\n", entry.location(), p.style.dim(fmt.Sprintf("%q %s", entry.name, entry.problem())))
+		fmt.Fprintf(p.out, "    • %s  %s\n", mcpEntryLocation(entry), p.style.dim(fmt.Sprintf("%q %s", entry.Name, mcpEntryProblem(entry))))
 	}
 
 	if p.yes {
@@ -36,18 +35,18 @@ func setupStaleMCPConfigs(p *prompter) {
 	}
 
 	for _, entry := range stale {
-		remove := p.chooseYes(fmt.Sprintf("Remove %q from %s?", entry.name, entry.location()),
+		remove := p.chooseYes(fmt.Sprintf("Remove %q from %s?", entry.Name, mcpEntryLocation(entry)),
 			option{label: "Yes, remove it", hint: "a backup of the file is kept next to it"},
 			option{label: "No, keep it"})
 		if !remove {
 			continue
 		}
-		backup, err := removeCodastreMCPEntry(entry)
+		backup, err := mcpconfig.RemoveEntry(entry)
 		if err != nil {
-			fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not edit %s: %v", displayPath(entry.file.path), err)))
+			fmt.Fprintln(p.out, p.style.warn(fmt.Sprintf("could not edit %s: %v", displayPath(entry.File.Path), err)))
 			continue
 		}
-		fmt.Fprintln(p.out, p.style.ok(fmt.Sprintf("removed %q", entry.name)+p.style.dim(" — backup: "+displayPath(backup))))
+		fmt.Fprintln(p.out, p.style.ok(fmt.Sprintf("removed %q", entry.Name)+p.style.dim(" — backup: "+displayPath(backup))))
 	}
 }
 
@@ -80,53 +79,4 @@ func dirsWithGitMetadata(dir string, depth int) []string {
 		}
 	}
 	return repos
-}
-
-func removeCodastreMCPEntry(entry codastreMCPEntry) (backup string, err error) {
-	info, err := os.Stat(entry.file.path)
-	if err != nil {
-		return "", err
-	}
-	content, err := os.ReadFile(entry.file.path)
-	if err != nil {
-		return "", err
-	}
-	updated, err := contentWithoutEntry(entry, content)
-	if err != nil {
-		return "", err
-	}
-	if backup, err = backupConfigFile(entry.file.path); err != nil {
-		return "", err
-	}
-	return backup, os.WriteFile(entry.file.path, updated, info.Mode().Perm())
-}
-
-func contentWithoutEntry(entry codastreMCPEntry, content []byte) ([]byte, error) {
-	if entry.file.format == tomlMCPConfig {
-		return []byte(withoutCodexServer(string(content), entry.name)), nil
-	}
-	value, err := hujson.Parse(content)
-	if err != nil {
-		return nil, err
-	}
-	removal, err := json.Marshal([]map[string]string{{
-		"op":   "remove",
-		"path": jsonPointer(append(append([]string{}, entry.tablePointer...), entry.name)),
-	}})
-	if err != nil {
-		return nil, err
-	}
-	if err := value.Patch(removal); err != nil {
-		return nil, err
-	}
-	return value.Pack(), nil
-}
-
-func jsonPointer(segments []string) string {
-	escape := strings.NewReplacer("~", "~0", "/", "~1")
-	var pointer strings.Builder
-	for _, segment := range segments {
-		pointer.WriteString("/" + escape.Replace(segment))
-	}
-	return pointer.String()
 }

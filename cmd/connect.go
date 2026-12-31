@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/codastre/cli/internal/keychain"
+	"github.com/codastre/cli/internal/mcpconfig"
 	"github.com/spf13/cobra"
 )
 
@@ -336,7 +337,7 @@ func removeJSONEntry(path, outerKey, innerKey string) (bool, error) {
 	if _, ok := outer[innerKey]; !ok {
 		return false, nil
 	}
-	if _, err := backupConfigFile(path); err != nil {
+	if _, err := mcpconfig.BackupFile(path); err != nil {
 		return false, err
 	}
 	delete(outer, innerKey)
