@@ -1,7 +1,8 @@
 // Package selfupdate replaces the running codastre binary with a release
-// published to the codastre/cli GitHub mirror (see .goreleaser.yaml): resolve
-// the release, download the platform archive, verify it against the release's
-// checksums.txt, extract the binary and swap it in atomically.
+// from the release repository baked in at build time (see .goreleaser.yaml), or
+// from the codastre/cli GitHub releases when there is none: resolve the release,
+// download the platform archive, verify it against the release's checksums.txt,
+// extract the binary and swap it in atomically.
 package selfupdate
 
 import (

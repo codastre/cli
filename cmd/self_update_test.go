@@ -7,7 +7,6 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -48,24 +47,18 @@ func runSelfUpdateAgainst(t *testing.T, current, latest, exe string, args ...str
 	name := selfupdate.ArchiveName(latest, runtime.GOOS, runtime.GOARCH)
 	sum := sha256.Sum256(archive)
 
-	var srv *httptest.Server
 	mux := http.NewServeMux()
-	mux.HandleFunc("/repos/codastre/cli/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(selfupdate.Release{Tag: "v" + latest, Assets: []selfupdate.Asset{
-			{Name: name, URL: srv.URL + "/dl/" + name},
-			{Name: "checksums.txt", URL: srv.URL + "/dl/checksums.txt"},
-		}})
-	})
-	mux.HandleFunc("/dl/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive) })
-	mux.HandleFunc("/dl/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/latest/VERSION", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, latest) })
+	mux.HandleFunc("/"+latest+"/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive) })
+	mux.HandleFunc("/"+latest+"/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), name)
 	})
-	srv = httptest.NewServer(mux)
+	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
 	origClient, origExe, origCurrent := newSelfUpdateClient, selfUpdateExecutable, selfUpdateCurrent
 	newSelfUpdateClient = func() *selfupdate.Client {
-		return &selfupdate.Client{APIBase: srv.URL, Repo: selfupdate.DefaultRepo, HTTP: srv.Client()}
+		return &selfupdate.Client{Base: srv.URL, HTTP: srv.Client()}
 	}
 	selfUpdateExecutable = func() (string, error) { return exe, nil }
 	selfUpdateCurrent = func() string { return current }
@@ -157,5 +150,60 @@ func TestSelfUpdate_DevBuildNeedsForce(t *testing.T) {
 	}
 	if got := installedContent(t, exe); got != "NEW" {
 		t.Errorf("--force did not replace: %q", got)
+	}
+}
+
+func TestSelfUpdate_VersionReadsVersionedPath(t *testing.T) {
+	exe := fakeInstalledBinary(t)
+	if _, err := runSelfUpdateAgainst(t, "0.24.0", "0.23.0", exe, "--version", "v0.23.0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := installedContent(t, exe); got != "NEW" {
+		t.Errorf("--version did not install the pinned release: %q", got)
+	}
+	if _, err := runSelfUpdateAgainst(t, "0.24.0", "0.23.0", exe, "--version", "9.9.9"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("want not found for a missing version, got %v", err)
+	}
+}
+
+// A build with no injected release base updates from the GitHub releases.
+func TestSelfUpdate_GitHubChannel(t *testing.T) {
+	exe := fakeInstalledBinary(t)
+	archive := selfUpdateArchive(t, []byte("NEW"))
+	name := selfupdate.ArchiveName("0.23.0", runtime.GOOS, runtime.GOARCH)
+	sum := sha256.Sum256(archive)
+	var srv *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/codastre/cli/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"tag_name": "v0.23.0", "assets": [{"name": %q, "browser_download_url": %q}, {"name": "checksums.txt", "browser_download_url": %q}]}`,
+			name, srv.URL+"/dl/"+name, srv.URL+"/dl/checksums.txt")
+	})
+	mux.HandleFunc("/dl/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive) })
+	mux.HandleFunc("/dl/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), name)
+	})
+	srv = httptest.NewServer(mux)
+	defer srv.Close()
+
+	origClient, origExe, origCurrent := newSelfUpdateClient, selfUpdateExecutable, selfUpdateCurrent
+	newSelfUpdateClient = func() *selfupdate.Client {
+		return &selfupdate.Client{APIBase: srv.URL, Repo: selfupdate.DefaultRepo, HTTP: srv.Client()}
+	}
+	selfUpdateExecutable = func() (string, error) { return exe, nil }
+	selfUpdateCurrent = func() string { return "0.22.0" }
+	defer func() {
+		newSelfUpdateClient, selfUpdateExecutable, selfUpdateCurrent = origClient, origExe, origCurrent
+		rootCmd.SetOut(nil)
+		rootCmd.SetErr(nil)
+		rootCmd.SetArgs(nil)
+	}()
+	rootCmd.SetOut(&bytes.Buffer{})
+	rootCmd.SetErr(&bytes.Buffer{})
+	rootCmd.SetArgs([]string{"self-update"})
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if got := installedContent(t, exe); got != "NEW" {
+		t.Errorf("binary = %q, want NEW", got)
 	}
 }

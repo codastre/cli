@@ -12,8 +12,9 @@ import (
 var selfUpdateCmd = &cobra.Command{
 	Use:   "self-update",
 	Short: "Replace this binary with the latest codastre release (checksum-verified)",
-	Long: `Download the latest release from github.com/codastre/cli, verify it against the
-release's checksums.txt, and atomically replace the running binary.
+	Long: `Download the latest release, verify it against the release's checksums.txt, and
+atomically replace the running binary. A build made for a release repository updates
+from it; any other build updates from github.com/codastre/cli.
 
   --check            report whether an update is available; change nothing
   --version X.Y.Z    install that release instead of the latest (downgrades allowed)

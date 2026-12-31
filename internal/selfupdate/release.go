@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,42 +13,40 @@ import (
 	"time"
 )
 
-const (
-	// DefaultAPIBase is the GitHub REST API root; the release repo is public, so
-	// no token is needed (unauthenticated callers get 60 requests/hour).
-	DefaultAPIBase = "https://api.github.com"
-	// DefaultRepo is where .goreleaser.yaml publishes CLI releases.
-	DefaultRepo = "codastre/cli"
+// releaseBase is a raw release repository injected at build time by
+// .goreleaser.yaml (-X …/selfupdate.releaseBase, from the CODASTRE_RELEASE_BASE
+// env var); see rawrepo.go for its layout. Empty in a build without it (`go build`,
+// `go install`, the public releases), which updates from the GitHub releases of
+// DefaultRepo instead (github.go).
+var releaseBase string
 
+const (
 	maxArchiveBytes  = 200 << 20
 	maxChecksumBytes = 1 << 20
-	maxReleaseBytes  = 4 << 20
 	checksumsAsset   = "checksums.txt"
 )
 
-// Release is the subset of a GitHub release this package uses.
+// Release is one published version and where its files live.
 type Release struct {
-	Tag    string  `json:"tag_name"`
-	Assets []Asset `json:"assets"`
+	version string
+	// Raw repository: the version's directory, and its checksums.txt, read
+	// when the release was resolved.
+	dir       string
+	checksums []byte
+	// GitHub: asset name → download URL.
+	assets map[string]string
 }
 
-// Version is the release tag without its "v" prefix — the form buildinfo
-// reports and the asset names embed.
-func (r Release) Version() string { return strings.TrimPrefix(r.Tag, "v") }
+// Version is the release version without a "v" prefix — the form buildinfo
+// reports and the archive names embed.
+func (r Release) Version() string { return r.version }
 
-// Asset is one downloadable file attached to a release.
-type Asset struct {
-	Name string `json:"name"`
-	URL  string `json:"browser_download_url"`
-}
-
-func (r Release) asset(name string) (Asset, bool) {
-	for _, a := range r.Assets {
-		if a.Name == name {
-			return a, true
-		}
+func (r Release) assetURL(name string) (string, bool) {
+	if r.dir != "" {
+		return r.dir + "/" + name, true
 	}
-	return Asset{}, false
+	url, ok := r.assets[name]
+	return url, ok
 }
 
 // ArchiveName is the goreleaser archive name_template for one platform.
@@ -61,80 +58,64 @@ func ArchiveName(version, goos, goarch string) string {
 	return fmt.Sprintf("codastre_%s_%s_%s.%s", version, goos, goarch, ext)
 }
 
-// Client talks to the GitHub releases API.
+// Client resolves releases from Base when set, else from GitHub (APIBase, Repo).
 type Client struct {
+	Base    string
 	APIBase string
 	Repo    string
 	HTTP    *http.Client
 }
 
-// NewClient returns a Client for the public codastre/cli release repo.
+// NewClient returns a Client for this build's release channel.
 func NewClient() *Client {
-	return &Client{APIBase: DefaultAPIBase, Repo: DefaultRepo, HTTP: &http.Client{Timeout: 2 * time.Minute}}
+	return &Client{
+		Base:    releaseBase,
+		APIBase: DefaultAPIBase,
+		Repo:    DefaultRepo,
+		HTTP:    &http.Client{Timeout: 2 * time.Minute},
+	}
 }
 
-// Latest returns the newest non-prerelease release.
+// Latest returns the newest release.
 func (c *Client) Latest(ctx context.Context) (Release, error) {
-	return c.fetchRelease(ctx, "/releases/latest")
+	if c.Base != "" {
+		return c.rawLatest(ctx)
+	}
+	return c.githubRelease(ctx, "/releases/latest")
 }
 
-// ByVersion returns the release tagged v<version> ("v" optional in input).
+// ByVersion returns release <version> ("v" optional in input).
 func (c *Client) ByVersion(ctx context.Context, version string) (Release, error) {
-	return c.fetchRelease(ctx, "/releases/tags/v"+strings.TrimPrefix(version, "v"))
-}
-
-func (c *Client) fetchRelease(ctx context.Context, path string) (Release, error) {
-	url := strings.TrimRight(c.APIBase, "/") + "/repos/" + c.Repo + path
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return Release{}, err
+	version = strings.TrimPrefix(version, "v")
+	if c.Base != "" {
+		return c.rawByVersion(ctx, version)
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return Release{}, fmt.Errorf("fetch release: %w", err)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return Release{}, errors.New("release not found")
-	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
-		return Release{}, fmt.Errorf("GitHub API rate limit hit (HTTP %d) — retry later", resp.StatusCode)
-	case resp.StatusCode != http.StatusOK:
-		return Release{}, fmt.Errorf("fetch release: HTTP %d", resp.StatusCode)
-	}
-	var rel Release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleaseBytes)).Decode(&rel); err != nil {
-		return Release{}, fmt.Errorf("decode release: %w", err)
-	}
-	if rel.Tag == "" {
-		return Release{}, errors.New("release has no tag")
-	}
-	return rel, nil
+	return c.githubRelease(ctx, "/releases/tags/v"+version)
 }
 
 // DownloadArchive fetches the platform archive and verifies its SHA-256
 // against the release's checksums.txt. It never returns unverified bytes.
 func (c *Client) DownloadArchive(ctx context.Context, rel Release, goos, goarch string) (name string, data []byte, err error) {
-	name = ArchiveName(rel.Version(), goos, goarch)
-	archive, ok := rel.asset(name)
+	name = ArchiveName(rel.version, goos, goarch)
+	sums := rel.checksums
+	if sums == nil {
+		url, ok := rel.assetURL(checksumsAsset)
+		if !ok {
+			return "", nil, fmt.Errorf("release %s has no %s; refusing an unverifiable download", rel.version, checksumsAsset)
+		}
+		if sums, err = c.download(ctx, url, maxChecksumBytes); err != nil {
+			return "", nil, err
+		}
+	}
+	want, err := checksumFor(sums, name)
+	if err != nil {
+		return "", nil, fmt.Errorf("release %s has no build for %s/%s: %w", rel.version, goos, goarch, err)
+	}
+	url, ok := rel.assetURL(name)
 	if !ok {
-		return "", nil, fmt.Errorf("release %s has no asset %s for %s/%s", rel.Tag, name, goos, goarch)
+		return "", nil, fmt.Errorf("release %s has no asset %s for %s/%s", rel.version, name, goos, goarch)
 	}
-	sums, ok := rel.asset(checksumsAsset)
-	if !ok {
-		return "", nil, fmt.Errorf("release %s has no %s; refusing an unverifiable download", rel.Tag, checksumsAsset)
-	}
-	sumData, err := c.download(ctx, sums.URL, maxChecksumBytes)
-	if err != nil {
-		return "", nil, err
-	}
-	want, err := checksumFor(sumData, name)
-	if err != nil {
-		return "", nil, err
-	}
-	data, err = c.download(ctx, archive.URL, maxArchiveBytes)
-	if err != nil {
+	if data, err = c.download(ctx, url, maxArchiveBytes); err != nil {
 		return "", nil, err
 	}
 	got := sha256.Sum256(data)
@@ -143,6 +124,8 @@ func (c *Client) DownloadArchive(ctx context.Context, rel Release, goos, goarch 
 	}
 	return name, data, nil
 }
+
+var errNotFound = errors.New("release not found")
 
 func (c *Client) download(ctx context.Context, url string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -154,7 +137,10 @@ func (c *Client) download(ctx context.Context, url string, limit int64) ([]byte,
 		return nil, fmt.Errorf("download %s: %w", url, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, fmt.Errorf("%w (%s: HTTP 404)", errNotFound, url)
+	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("download %s: HTTP %d", url, resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))

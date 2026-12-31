@@ -38,3 +38,15 @@ func TestRealSecurityToolMigratesLegacyItem(t *testing.T) {
 		t.Fatalf("Keys = %v, %v; want [%s]", keys, err, host)
 	}
 }
+
+// Release builds are CGO_ENABLED=0 (.goreleaser.yaml), which compiles out
+// keyring's cgo Keychain backend. Open must still reach the Keychain through
+// /usr/bin/security instead of the unencrypted file fallback.
+func TestOpenUsesKeychainWithoutCgo(t *testing.T) {
+	if openNativeRing() == nil {
+		t.Skip("no /usr/bin/security")
+	}
+	if _, isFallback, err := Open(); err != nil || isFallback {
+		t.Fatalf("Open() isFallback=%v err=%v; want the Keychain", isFallback, err)
+	}
+}

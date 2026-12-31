@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -123,8 +122,8 @@ func TestReplace(t *testing.T) {
 	}
 }
 
-// fakeReleaseServer serves one release whose archive digest is listed in
-// checksums.txt — or deliberately wrong when corrupt is set.
+// fakeReleaseServer serves the raw-repository layout for one release whose archive
+// digest is listed in checksums.txt — or deliberately wrong when corrupt is set.
 func fakeReleaseServer(t *testing.T, version string, archive []byte, corrupt bool) (*httptest.Server, *Client) {
 	t.Helper()
 	name := ArchiveName(version, "linux", "amd64")
@@ -134,20 +133,16 @@ func fakeReleaseServer(t *testing.T, version string, archive []byte, corrupt boo
 		digest = strings.Repeat("0", 64)
 	}
 	mux := http.NewServeMux()
-	var srv *httptest.Server
-	mux.HandleFunc("/repos/codastre/cli/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(Release{Tag: "v" + version, Assets: []Asset{
-			{Name: name, URL: srv.URL + "/dl/" + name},
-			{Name: "checksums.txt", URL: srv.URL + "/dl/checksums.txt"},
-		}})
+	mux.HandleFunc("/codastre-cli/latest/VERSION", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintln(w, version)
 	})
-	mux.HandleFunc("/dl/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive) })
-	mux.HandleFunc("/dl/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/codastre-cli/"+version+"/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive) })
+	mux.HandleFunc("/codastre-cli/"+version+"/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, "%s  %s\n", digest, name)
 	})
-	srv = httptest.NewServer(mux)
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return srv, &Client{APIBase: srv.URL, Repo: DefaultRepo, HTTP: srv.Client()}
+	return srv, &Client{Base: srv.URL + "/codastre-cli/", HTTP: srv.Client()}
 }
 
 func TestDownloadArchiveVerifiesChecksum(t *testing.T) {
@@ -163,7 +158,10 @@ func TestDownloadArchiveVerifiesChecksum(t *testing.T) {
 		t.Fatalf("download: %v", err)
 	}
 	if _, _, err := c.DownloadArchive(ctx, rel, "plan9", "amd64"); err == nil {
-		t.Error("want error for missing platform asset")
+		t.Error("want error for missing platform build")
+	}
+	if rel, err := c.ByVersion(ctx, "v1.2.3"); err != nil || rel.Version() != "1.2.3" {
+		t.Errorf("by version: %+v, %v", rel, err)
 	}
 
 	_, bad := fakeReleaseServer(t, "1.2.3", archive, true)
@@ -173,11 +171,75 @@ func TestDownloadArchiveVerifiesChecksum(t *testing.T) {
 	}
 }
 
+func TestLatestRejectsNonReleaseVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "<html>login</html>")
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, HTTP: srv.Client()}
+	if _, err := c.Latest(context.Background()); err == nil || !strings.Contains(err.Error(), "not a release version") {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestByVersionNotFound(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()
-	c := &Client{APIBase: srv.URL, Repo: DefaultRepo, HTTP: srv.Client()}
+	c := &Client{Base: srv.URL, HTTP: srv.Client()}
 	if _, err := c.ByVersion(context.Background(), "9.9.9"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestNewClientPicksTheChannel(t *testing.T) {
+	orig := releaseBase
+	t.Cleanup(func() { releaseBase = orig })
+
+	releaseBase = ""
+	if c := NewClient(); c.Base != "" || c.APIBase != DefaultAPIBase || c.Repo != DefaultRepo {
+		t.Errorf("no injected base: %+v; want the GitHub releases of %s", c, DefaultRepo)
+	}
+	releaseBase = "https://releases.example.com/codastre-cli"
+	if got := NewClient().Base; got != releaseBase {
+		t.Errorf("NewClient().Base = %q; want the injected %q", got, releaseBase)
+	}
+}
+
+// fakeGitHubServer serves one release through the GitHub releases API.
+func fakeGitHubServer(t *testing.T, version string, archive []byte) *Client {
+	t.Helper()
+	name := ArchiveName(version, "linux", "amd64")
+	sum := sha256.Sum256(archive)
+	var srv *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/codastre/cli/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [{"name": %q, "browser_download_url": %q}, {"name": "checksums.txt", "browser_download_url": %q}]}`,
+			version, name, srv.URL+"/dl/"+name, srv.URL+"/dl/checksums.txt")
+	})
+	mux.HandleFunc("/dl/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(archive) })
+	mux.HandleFunc("/dl/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, "%s  %s\n", hex.EncodeToString(sum[:]), name)
+	})
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return &Client{APIBase: srv.URL, Repo: DefaultRepo, HTTP: srv.Client()}
+}
+
+func TestGitHubChannel(t *testing.T) {
+	archive := makeTarGz(t, map[string][]byte{"codastre": []byte("BIN")})
+	ctx := context.Background()
+	c := fakeGitHubServer(t, "1.2.3", archive)
+	rel, err := c.Latest(ctx)
+	if err != nil || rel.Version() != "1.2.3" {
+		t.Fatalf("latest: %+v, %v", rel, err)
+	}
+	if _, data, err := c.DownloadArchive(ctx, rel, "linux", "amd64"); err != nil || !bytes.Equal(data, archive) {
+		t.Fatalf("download: %v", err)
+	}
+	if _, _, err := c.DownloadArchive(ctx, rel, "plan9", "amd64"); err == nil {
+		t.Error("want error for missing platform asset")
+	}
+	if _, err := c.ByVersion(ctx, "9.9.9"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("by missing version: %v", err)
 	}
 }
