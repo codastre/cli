@@ -1,4 +1,4 @@
-package cmd
+package render
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// renderCorpora prints a ranked corpus list. Two shapes, same data:
+// Corpora prints a ranked corpus list. Two shapes, same data:
 //
 //   - human: one block per corpus — what it is, why it scored, and the files
 //     that put it there.
@@ -16,7 +16,7 @@ import (
 //
 // Both lead with the corpus name and its kind, because the next action differs
 // by kind: a git corpus gets cloned and searched, a document set gets read.
-func renderCorpora(
+func Corpora(
 	w io.Writer,
 	warnW io.Writer,
 	payload json.RawMessage,

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/codastre/cli/internal/render"
 )
 
 func TestResolveTarget_Precedence(t *testing.T) {
@@ -77,7 +79,7 @@ func TestRenderQueryHuman_MultiRepo(t *testing.T) {
 	})
 
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := render.Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -108,7 +110,7 @@ func TestRenderQueryHuman_DocumentTitle(t *testing.T) {
 	})
 
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := render.Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -134,7 +136,7 @@ func TestRenderQueryHuman_Empty(t *testing.T) {
 		"results":        []any{},
 	})
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := render.Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "No matches.") {
@@ -160,7 +162,7 @@ func TestRenderGraphHuman_Count(t *testing.T) {
 		},
 	})
 	var buf bytes.Buffer
-	if err := renderGraphHuman(&buf, payload, nil); err != nil {
+	if err := render.Graph(&buf, payload, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -200,7 +202,7 @@ func TestRenderGraphHuman_Unmask(t *testing.T) {
 		return "", false
 	}
 	var buf bytes.Buffer
-	if err := renderGraphHuman(&buf, payload, unmask); err != nil {
+	if err := render.Graph(&buf, payload, unmask); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -227,7 +229,7 @@ func TestRenderGraphHuman_UnmaskMissFallsBackToToken(t *testing.T) {
 	// leave the raw token visible rather than dropping the path.
 	unmask := func(token string, rev int) (string, bool) { return "", false }
 	var buf bytes.Buffer
-	if err := renderGraphHuman(&buf, payload, unmask); err != nil {
+	if err := render.Graph(&buf, payload, unmask); err != nil {
 		t.Fatal(err)
 	}
 	if out := buf.String(); !strings.Contains(out, "TOKsrc:1-9") || !strings.Contains(out, "TOKdst:3-7") {
@@ -251,22 +253,13 @@ func TestRenderQueryHuman_Unmask(t *testing.T) {
 		return "", false
 	}
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, unmask, false); err != nil {
+	if err := render.Query(&buf, payload, unmask, false); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
 	if !strings.Contains(out, "real/path.go:1-9") {
 		t.Errorf("expected unmasked path with the envelope's mask_key_rev, got %q", out)
 	}
-}
-
-func mustJSON(t *testing.T, v any) json.RawMessage {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }
 
 // The tri-state resolver: --format grew a third value, and a bool cannot carry
@@ -321,4 +314,13 @@ func TestWireFormatFor(t *testing.T) {
 			t.Errorf("wireFormatFor(%q) = (%q, %v), want (%q, %v)", tc.format, got, ok, tc.want, tc.send)
 		}
 	}
+}
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/codastre/cli/internal/mcpclient"
 	"github.com/codastre/cli/internal/mcpshim"
+	"github.com/codastre/cli/internal/render"
 	"github.com/spf13/cobra"
 )
 
@@ -347,7 +348,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 	if format == formatJSON {
 		// --json is a raw passthrough of the server envelope (path_tokens intact),
 		// so agents that parse it can unmask themselves via the proxy or keychain.
-		return printJSON(cmd.OutOrStdout(), payload)
+		return render.JSON(cmd.OutOrStdout(), payload)
 	}
 	if symbol && format == formatHuman && !hasMatchEcho(payload) {
 		// The request cannot say what answered: an older server ignores `match`
@@ -400,7 +401,7 @@ func runQuery(cmd *cobra.Command, args []string) error {
 		_, err := fmt.Fprint(cmd.OutOrStdout(), text)
 		return err
 	}
-	return renderQueryHuman(cmd.OutOrStdout(), payload, unmask, noSnippets)
+	return render.Query(cmd.OutOrStdout(), payload, unmask, noSnippets)
 }
 
 // hasMatchEcho reports whether the server echoed `match_used` (D2) — the only

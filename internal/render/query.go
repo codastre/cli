@@ -1,4 +1,4 @@
-package cmd
+package render
 
 import (
 	"encoding/json"
@@ -97,7 +97,7 @@ func (e queryEnvelope) repoLabel(repoID string) string {
 // which is itself indented four spaces from the numbered rank.
 const humanSnippetIndent = "      "
 
-// renderQueryHuman writes a human-readable QUERY result to w. When unmask is
+// Query writes a human-readable QUERY result to w. When unmask is
 // non-nil it converts each result's HMAC path_token back to the real path for
 // display; an unmask miss (or nil unmask) falls back to showing the raw token.
 //
@@ -105,7 +105,7 @@ const humanSnippetIndent = "      "
 // gets here) carry their body, which is printed under the hit with real file
 // line numbers. noSnippets says hydration was switched off for this run, so the
 // header can explain the missing bodies once instead of once per hit.
-func renderQueryHuman(
+func Query(
 	w io.Writer,
 	payload json.RawMessage,
 	unmask func(pathToken string, maskKeyRev int) (string, bool),
@@ -304,10 +304,10 @@ func (n edgeNode) ref(unmask func(pathToken string, maskKeyRev int) (string, boo
 	return fmt.Sprintf("%s:%d-%d", path, n.LineStart, n.LineEnd)
 }
 
-// renderGraphHuman writes a human-readable GRAPH traversal to w. When unmask is
+// Graph writes a human-readable GRAPH traversal to w. When unmask is
 // non-nil each edge's src/dst HMAC path_tokens are converted back to real paths
 // for display, falling back to the raw token on a miss.
-func renderGraphHuman(
+func Graph(
 	w io.Writer,
 	payload json.RawMessage,
 	unmask func(pathToken string, maskKeyRev int) (string, bool),
@@ -346,8 +346,8 @@ func renderGraphHuman(
 	return nil
 }
 
-// printJSON pretty-prints a raw JSON payload to w (the --json output path).
-func printJSON(w io.Writer, payload json.RawMessage) error {
+// JSON pretty-prints a raw JSON payload to w (the --json output path).
+func JSON(w io.Writer, payload json.RawMessage) error {
 	var buf any
 	if err := json.Unmarshal(payload, &buf); err != nil {
 		// Not decodable as a value — emit verbatim rather than fail.

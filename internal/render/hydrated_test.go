@@ -1,4 +1,4 @@
-package cmd
+package render
 
 import (
 	"bytes"
@@ -25,7 +25,7 @@ func TestRenderQueryHuman_Snippet(t *testing.T) {
 	})
 
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -67,7 +67,7 @@ func TestRenderQueryHuman_SnippetTruncated(t *testing.T) {
 				},
 			})
 			var buf bytes.Buffer
-			if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+			if err := Query(&buf, payload, nil, false); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(buf.String(), c.want) {
@@ -90,7 +90,7 @@ func TestRenderQueryHuman_Stale(t *testing.T) {
 		},
 	})
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "[stale") {
@@ -111,7 +111,7 @@ func TestRenderQueryHuman_HydrationReason(t *testing.T) {
 		},
 	})
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "no body: no_local_checkout") {
@@ -133,7 +133,7 @@ func TestRenderQueryHuman_SnippetsOff(t *testing.T) {
 		},
 	})
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, true); err != nil {
+	if err := Query(&buf, payload, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()

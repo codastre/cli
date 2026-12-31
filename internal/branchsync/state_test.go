@@ -1,4 +1,4 @@
-package cmd
+package branchsync
 
 import (
 	"os"
@@ -19,14 +19,14 @@ func newRepoDir(t *testing.T) string {
 func TestSyncStateRoundTrips(t *testing.T) {
 	root := newRepoDir(t)
 	now := time.Now().UTC().Truncate(time.Second)
-	want := syncState{IndexID: "idx-1", ToRef: "feat/x", ToSHA: "deadbeef", SyncedAt: now}
+	want := State{IndexID: "idx-1", ToRef: "feat/x", ToSHA: "deadbeef", SyncedAt: now}
 
-	if err := writeSyncState(root, want); err != nil {
-		t.Fatalf("writeSyncState: %v", err)
+	if err := WriteState(root, want); err != nil {
+		t.Fatalf("WriteState: %v", err)
 	}
-	got := readSyncState(root)
+	got := ReadState(root)
 	if got == nil {
-		t.Fatal("readSyncState returned nil after a successful write")
+		t.Fatal("ReadState returned nil after a successful write")
 	}
 	if got.IndexID != want.IndexID || got.ToRef != want.ToRef || got.ToSHA != want.ToSHA {
 		t.Errorf("round-trip mismatch: got %+v want %+v", *got, want)
@@ -40,8 +40,8 @@ func TestSyncStateRoundTrips(t *testing.T) {
 // litter there is both confusing and picked up by `git status` tooling.
 func TestWriteSyncStateLeavesNoTempFiles(t *testing.T) {
 	root := newRepoDir(t)
-	if err := writeSyncState(root, syncState{ToRef: "b", ToSHA: "s", SyncedAt: time.Now()}); err != nil {
-		t.Fatalf("writeSyncState: %v", err)
+	if err := WriteState(root, State{ToRef: "b", ToSHA: "s", SyncedAt: time.Now()}); err != nil {
+		t.Fatalf("WriteState: %v", err)
 	}
 	entries, err := os.ReadDir(filepath.Join(root, ".git"))
 	if err != nil {
@@ -58,24 +58,24 @@ func TestWriteSyncStateLeavesNoTempFiles(t *testing.T) {
 
 func TestReadSyncStateMissingOrCorruptIsNil(t *testing.T) {
 	root := newRepoDir(t)
-	if got := readSyncState(root); got != nil {
+	if got := ReadState(root); got != nil {
 		t.Errorf("no state file: got %+v, want nil", *got)
 	}
-	if err := os.WriteFile(syncStatePath(root), []byte("{not json"), 0o600); err != nil {
+	if err := os.WriteFile(statePath(root), []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := readSyncState(root); got != nil {
+	if got := ReadState(root); got != nil {
 		t.Errorf("corrupt state file: got %+v, want nil", *got)
 	}
 }
 
 func TestSyncIsRedundant(t *testing.T) {
 	now := time.Now()
-	fresh := &syncState{IndexID: "idx", ToRef: "feat/x", ToSHA: "sha1", SyncedAt: now.Add(-time.Minute)}
+	fresh := &State{IndexID: "idx", ToRef: "feat/x", ToSHA: "sha1", SyncedAt: now.Add(-time.Minute)}
 
 	cases := []struct {
 		name  string
-		st    *syncState
+		st    *State
 		toRef string
 		toSHA string
 		want  bool
@@ -83,16 +83,33 @@ func TestSyncIsRedundant(t *testing.T) {
 		{"same refs within ttl", fresh, "feat/x", "sha1", true},
 		{"new commit on same branch", fresh, "feat/x", "sha2", false},
 		{"different branch same sha", fresh, "feat/y", "sha1", false},
-		{"expired record", &syncState{ToRef: "feat/x", ToSHA: "sha1",
-			SyncedAt: now.Add(-syncStateTTL - time.Second)}, "feat/x", "sha1", false},
+		{"expired record", &State{ToRef: "feat/x", ToSHA: "sha1",
+			SyncedAt: now.Add(-StateTTL - time.Second)}, "feat/x", "sha1", false},
 		{"no record", nil, "feat/x", "sha1", false},
-		{"empty record", &syncState{}, "feat/x", "sha1", false},
+		{"empty record", &State{}, "feat/x", "sha1", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := syncIsRedundant(tc.st, tc.toRef, tc.toSHA, now); got != tc.want {
-				t.Errorf("syncIsRedundant = %v, want %v", got, tc.want)
+			if got := IsRedundant(tc.st, tc.toRef, tc.toSHA, now); got != tc.want {
+				t.Errorf("IsRedundant = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSyncDisabledRecentlyIgnoresRefAndExpires(t *testing.T) {
+	now := time.Now()
+	st := &State{ToRef: "feat/a", ToSHA: "aaa", Status: Disabled, SyncedAt: now.Add(-time.Minute)}
+	if !DisabledRecently(st, now) {
+		t.Fatal("want disabled within the window")
+	}
+	if DisabledRecently(st, now.Add(StateTTL)) {
+		t.Fatal("want the window to lapse so a re-enabled server is picked up")
+	}
+	if DisabledRecently(&State{Status: Done, SyncedAt: now}, now) {
+		t.Fatal("a done record is not a disabled one")
+	}
+	if DisabledRecently(nil, now) {
+		t.Fatal("no record is not disabled")
 	}
 }

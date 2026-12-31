@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/codastre/cli/internal/branchsync"
 	"github.com/codastre/cli/internal/git"
 	"github.com/codastre/cli/internal/unmask"
 )
@@ -105,7 +106,7 @@ func checkIndexLag(serverURL, apiKey, repoRoot string) finding {
 		lag.ahead = n
 	}
 	lag.syncOff = branch != base.BaseRefName && !unmask.SyncEnabled(serverURL, apiKey, info.RepoID)
-	if st := readSyncState(repoRoot); syncCoversHead(st, branch, head) {
+	if st := branchsync.ReadState(repoRoot); syncCoversHead(st, branch, head) {
 		lag.synced, lag.syncedAt = true, st.SyncedAt
 	}
 	return lag.verdict()
@@ -113,7 +114,7 @@ func checkIndexLag(serverURL, apiKey, repoRoot string) finding {
 
 // syncCoversHead: the recorded attempt finished and sent HEAD itself — not one
 // in flight or failed, and not the pushed-base fallback for an unpushed HEAD.
-func syncCoversHead(st *syncState, branch, head string) bool {
+func syncCoversHead(st *branchsync.State, branch, head string) bool {
 	return st != nil && st.ToRef == branch && st.ToSHA == head && st.SentSHA == "" &&
-		(st.Status == "" || st.Status == syncDone)
+		(st.Status == "" || st.Status == branchsync.Done)
 }

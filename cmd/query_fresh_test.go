@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/codastre/cli/internal/branchsync"
 	"github.com/codastre/cli/internal/git"
 	"github.com/codastre/cli/internal/mcpshim"
 )
@@ -211,39 +212,39 @@ func TestPushedBaseAndOnRemote(t *testing.T) {
 
 func TestSyncIsRedundant_StatusWindows(t *testing.T) {
 	now := time.Now()
-	st := func(status string, age time.Duration) *syncState {
-		return &syncState{ToRef: "b", ToSHA: "s", SyncedAt: now.Add(-age), Status: status}
+	st := func(status string, age time.Duration) *branchsync.State {
+		return &branchsync.State{ToRef: "b", ToSHA: "s", SyncedAt: now.Add(-age), Status: status}
 	}
 	cases := []struct {
 		name string
-		st   *syncState
+		st   *branchsync.State
 		want bool
 	}{
-		{"done within TTL", st(syncDone, 10*time.Minute), true},
+		{"done within TTL", st(branchsync.Done, 10*time.Minute), true},
 		{"legacy (no status) within TTL", st("", 10*time.Minute), true},
-		{"done past TTL", st(syncDone, 16*time.Minute), false},
-		{"pending suppresses parallel callers", st(syncPending, 30*time.Second), true},
-		{"stale pending (crashed attempt) retries", st(syncPending, 2*time.Minute), false},
-		{"failed backs off", st(syncFailed, time.Minute), true},
-		{"failed retries after backoff", st(syncFailed, 3*time.Minute), false},
+		{"done past TTL", st(branchsync.Done, 16*time.Minute), false},
+		{"pending suppresses parallel callers", st(branchsync.Pending, 30*time.Second), true},
+		{"stale pending (crashed attempt) retries", st(branchsync.Pending, 2*time.Minute), false},
+		{"failed backs off", st(branchsync.Failed, time.Minute), true},
+		{"failed retries after backoff", st(branchsync.Failed, 3*time.Minute), false},
 	}
 	for _, c := range cases {
-		if got := syncIsRedundant(c.st, "b", "s", now); got != c.want {
+		if got := branchsync.IsRedundant(c.st, "b", "s", now); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }
 
 func TestSyncCoversHead(t *testing.T) {
-	ok := &syncState{ToRef: "b", ToSHA: "h", Status: syncDone}
+	ok := &branchsync.State{ToRef: "b", ToSHA: "h", Status: branchsync.Done}
 	if !syncCoversHead(ok, "b", "h") {
 		t.Error("a done sync of HEAD covers it")
 	}
-	for name, st := range map[string]*syncState{
-		"pending":     {ToRef: "b", ToSHA: "h", Status: syncPending},
-		"failed":      {ToRef: "b", ToSHA: "h", Status: syncFailed},
-		"pushed base": {ToRef: "b", ToSHA: "h", Status: syncDone, SentSHA: "p"},
-		"other head":  {ToRef: "b", ToSHA: "x", Status: syncDone},
+	for name, st := range map[string]*branchsync.State{
+		"pending":     {ToRef: "b", ToSHA: "h", Status: branchsync.Pending},
+		"failed":      {ToRef: "b", ToSHA: "h", Status: branchsync.Failed},
+		"pushed base": {ToRef: "b", ToSHA: "h", Status: branchsync.Done, SentSHA: "p"},
+		"other head":  {ToRef: "b", ToSHA: "x", Status: branchsync.Done},
 	} {
 		if syncCoversHead(st, "b", "h") {
 			t.Errorf("%s must not count as synced at HEAD", name)

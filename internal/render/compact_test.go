@@ -1,4 +1,4 @@
-package cmd
+package render
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ func TestRenderGraphHuman_CompactedEnvelopeReadsEdgeObject(t *testing.T) {
 		},
 	})
 	var buf bytes.Buffer
-	if err := renderGraphHuman(&buf, payload, nil); err != nil {
+	if err := Graph(&buf, payload, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -51,7 +51,7 @@ func TestRenderGraphHuman_LegacyMirrorsStillRender(t *testing.T) {
 		},
 	})
 	var buf bytes.Buffer
-	if err := renderGraphHuman(&buf, payload, nil); err != nil {
+	if err := Graph(&buf, payload, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -71,7 +71,7 @@ func TestRenderQueryHuman_ScopedEnvelopeSearchedCount(t *testing.T) {
 		"results":             []any{},
 	})
 	var buf bytes.Buffer
-	if err := renderQueryHuman(&buf, payload, nil, false); err != nil {
+	if err := Query(&buf, payload, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "searched 22 repo(s)") {

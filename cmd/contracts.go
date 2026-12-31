@@ -2,11 +2,11 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/codastre/cli/internal/mcpclient"
+	"github.com/codastre/cli/internal/render"
 	"github.com/spf13/cobra"
 )
 
@@ -116,7 +116,7 @@ func runContracts(cmd *cobra.Command, _ []string) error {
 	}
 
 	if format == formatJSON {
-		return printJSON(cmd.OutOrStdout(), payload)
+		return render.JSON(cmd.OutOrStdout(), payload)
 	}
 
 	var unmask func(pathToken string, maskKeyRev int) (string, bool)
@@ -126,7 +126,7 @@ func runContracts(cmd *cobra.Command, _ []string) error {
 		// best-effort contract as `corpora` and `query --all`.
 		unmask = resolveUnmask(cmd.ErrOrStderr(), target{federated: true}, contractsRepoPath, contractsServerURL, apiKey)
 	}
-	return renderContracts(cmd.OutOrStdout(), payload, unmask, format == formatAgent)
+	return render.Contracts(cmd.OutOrStdout(), payload, unmask, format == formatAgent)
 }
 
 // contractsToolArgs builds the CONTRACTS arguments from the flag values. Every
@@ -148,55 +148,3 @@ func contractsToolArgs() map[string]any {
 }
 
 // ── envelope ────────────────────────────────────────────────────────────────
-
-type contractsEnvelope struct {
-	Status    string                  `json:"status"`
-	Scope     contractScope           `json:"scope"`
-	Counts    map[string]int          `json:"counts"`
-	Total     int                     `json:"total"`
-	Contracts []contractEntry         `json:"contracts"`
-	Repos     map[string]contractRepo `json:"repos"`
-}
-
-type contractScope struct {
-	VisibleRepos       int      `json:"visible_repos"`
-	ReposWithEndpoints int      `json:"repos_with_endpoints"`
-	EndpointsRead      int      `json:"endpoints_read"`
-	CrossRepoPossible  bool     `json:"cross_repo_possible"`
-	Warnings           []string `json:"warnings"`
-}
-
-type contractEntry struct {
-	ContractID string          `json:"contract_id"`
-	Kind       string          `json:"kind"`
-	Name       string          `json:"name"`
-	Method     *string         `json:"method"`
-	Status     string          `json:"status"`
-	Exposers   []contractParty `json:"exposers"`
-	Users      []contractParty `json:"users"`
-}
-
-type contractParty struct {
-	RepoID      string  `json:"repo_id"`
-	ChunkID     string  `json:"chunk_id"`
-	PathToken   string  `json:"path_token"`
-	Line        int     `json:"line"`
-	Role        string  `json:"role"`
-	Confidence  float64 `json:"confidence"`
-	PathClass   *string `json:"path_class"`
-	Host        *string `json:"host"`
-	Quarantined bool    `json:"quarantined"`
-}
-
-type contractRepo struct {
-	MaskingScheme string `json:"masking_scheme"`
-	MaskKeyRev    int    `json:"mask_key_rev"`
-}
-
-func decodeContracts(payload json.RawMessage) (contractsEnvelope, bool) {
-	var env contractsEnvelope
-	if err := json.Unmarshal(payload, &env); err != nil {
-		return contractsEnvelope{}, false
-	}
-	return env, true
-}

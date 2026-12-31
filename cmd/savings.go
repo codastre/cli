@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/codastre/cli/internal/render"
 	"github.com/codastre/cli/internal/transcript"
 	"github.com/codastre/cli/internal/usage"
 	"github.com/spf13/cobra"
@@ -146,7 +147,7 @@ func savingsFromServer(cmd *cobra.Command, window string) error {
 	if savingsJSON {
 		// Pass the server payload through untouched: fields this CLI does not
 		// know about still reach the caller.
-		return printJSON(cmd.OutOrStdout(), summary.Raw)
+		return render.JSON(cmd.OutOrStdout(), summary.Raw)
 	}
 	usage.RenderServer(cmd.OutOrStdout(), savingsServerURL, summary)
 	return nil

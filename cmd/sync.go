@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/codastre/cli/internal/branchsync"
 	"github.com/codastre/cli/internal/git"
 	"github.com/codastre/cli/internal/keychain"
 	"github.com/codastre/cli/internal/mcpclient"
@@ -143,18 +144,18 @@ func syncRepo(serverURL string, dedup bool, log io.Writer) error {
 	if err != nil {
 		return err
 	}
-	prev := readSyncState(repoRoot)
-	if dedup && (syncIsRedundant(prev, toName, toSHA, time.Now()) ||
-		syncDisabledRecently(prev, time.Now())) {
+	prev := branchsync.ReadState(repoRoot)
+	if dedup && (branchsync.IsRedundant(prev, toName, toSHA, time.Now()) ||
+		branchsync.DisabledRecently(prev, time.Now())) {
 		return nil
 	}
 	rec := syncRecorder{log: log, root: repoRoot, toName: toName, toSHA: toSHA}
 	// While HEAD is unpushed every new local commit maps to the same pushed base;
 	// re-sending that SYNC per commit would cost a job each time for nothing. The
 	// target is local knowledge, so this check costs no request.
-	if dedup && prev != nil && prev.ToRef == toName && prev.Status == syncDone &&
-		time.Since(prev.SyncedAt) < syncStateTTL {
-		if sent, ok := fetchableTarget(repoRoot, toSHA); ok && sent == prev.sentOrHead() {
+	if dedup && prev != nil && prev.ToRef == toName && prev.Status == branchsync.Done &&
+		time.Since(prev.SyncedAt) < branchsync.StateTTL {
+		if sent, ok := fetchableTarget(repoRoot, toSHA); ok && sent == prev.SentOrHead() {
 			rec.done(prev.IndexID, sent)
 			return nil
 		}
@@ -162,9 +163,9 @@ func syncRepo(serverURL string, dedup bool, log io.Writer) error {
 	// Claim the ref pair before the first request, so parallel callers (several
 	// queries, several sessions' watchers) wait this attempt out instead of each
 	// sending their own. Every exit below overwrites the claim.
-	rec.write(syncPending, "", "")
+	rec.write(branchsync.Pending, "", "")
 	if err := syncAttempt(serverURL, log, rec); err != nil {
-		rec.write(syncFailed, "", "")
+		rec.write(branchsync.Failed, "", "")
 		return err
 	}
 	return nil
@@ -274,7 +275,7 @@ func syncAttempt(serverURL string, log io.Writer, rec syncRecorder) error {
 		if err != nil {
 			return err
 		}
-		args["diff"] = buildDiffTuples(diff.Entries, info.MaskingScheme, key)
+		args["diff"] = branchsync.DiffTuples(diff.Entries, info.MaskingScheme, key)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -284,8 +285,8 @@ func syncAttempt(serverURL string, log io.Writer, rec syncRecorder) error {
 		return err
 	}
 
-	status, jobID := parseSyncResult(payload)
-	if status == syncDisabledStatus {
+	status, jobID := branchsync.ParseResult(payload)
+	if status == branchsync.DisabledStatus {
 		// Turned off between the capability check and now (or an older server
 		// answering for a newer policy): same outcome, learned one request later.
 		recordSyncDisabled(rec, base.IndexID)
@@ -318,15 +319,15 @@ type syncRecorder struct {
 	toName, toSHA string
 }
 
-func (r syncRecorder) done(indexID, sent string) { r.write(syncDone, indexID, sent) }
+func (r syncRecorder) done(indexID, sent string) { r.write(branchsync.Done, indexID, sent) }
 
 func (r syncRecorder) write(status, indexID, sent string) {
 	if sent == r.toSHA {
 		sent = ""
 	}
-	st := syncState{IndexID: indexID, ToRef: r.toName, ToSHA: r.toSHA, SyncedAt: time.Now(),
+	st := branchsync.State{IndexID: indexID, ToRef: r.toName, ToSHA: r.toSHA, SyncedAt: time.Now(),
 		Status: status, SentSHA: sent}
-	if err := writeSyncState(r.root, st); err != nil {
+	if err := branchsync.WriteState(r.root, st); err != nil {
 		fmt.Fprintf(r.log, "sync: could not record sync state: %v\n", err)
 	}
 }

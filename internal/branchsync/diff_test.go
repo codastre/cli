@@ -1,4 +1,4 @@
-package cmd
+package branchsync
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ func TestBuildDiffTuples_HmacAddModify(t *testing.T) {
 		{Status: "A", Path: "src/new.go", BlobSHA: "aaa"},
 		{Status: "M", Path: "src/old.go", BlobSHA: "bbb"},
 	}
-	got := buildDiffTuples(entries, "hmac", syncKey)
+	got := DiffTuples(entries, "hmac", syncKey)
 	if len(got) != 2 {
 		t.Fatalf("want 2 tuples, got %d", len(got))
 	}
@@ -32,7 +32,7 @@ func TestBuildDiffTuples_HmacAddModify(t *testing.T) {
 }
 
 func TestBuildDiffTuples_HmacDelete(t *testing.T) {
-	got := buildDiffTuples([]git.DiffEntry{{Status: "D", Path: "gone.go", BlobSHA: "ccc"}}, "hmac", syncKey)
+	got := DiffTuples([]git.DiffEntry{{Status: "D", Path: "gone.go", BlobSHA: "ccc"}}, "hmac", syncKey)
 	if len(got) != 1 {
 		t.Fatalf("want 1 tuple, got %d", len(got))
 	}
@@ -52,7 +52,7 @@ func TestBuildDiffTuples_RenameDecomposes(t *testing.T) {
 	entries := []git.DiffEntry{
 		{Status: "R", OldPath: "a/old.go", Path: "b/new.go", BlobSHA: "ddd"},
 	}
-	got := buildDiffTuples(entries, "hmac", syncKey)
+	got := DiffTuples(entries, "hmac", syncKey)
 	if len(got) != 2 {
 		t.Fatalf("rename must decompose into 2 tuples, got %d: %+v", len(got), got)
 	}
@@ -89,7 +89,7 @@ func TestBuildDiffTuples_RenameDecomposes(t *testing.T) {
 }
 
 func TestBuildDiffTuples_NoneSchemeOmitsPathHash(t *testing.T) {
-	got := buildDiffTuples([]git.DiffEntry{{Status: "A", Path: "x/y.go", BlobSHA: "eee"}}, "none", nil)
+	got := DiffTuples([]git.DiffEntry{{Status: "A", Path: "x/y.go", BlobSHA: "eee"}}, "none", nil)
 	tok := got[0]["path_token"]
 	if tok != masking.UnmaskedPathToken("x/y.go") {
 		t.Errorf("none scheme should send cleartext token: %v", tok)
@@ -101,12 +101,12 @@ func TestBuildDiffTuples_NoneSchemeOmitsPathHash(t *testing.T) {
 
 func TestParseSyncResult(t *testing.T) {
 	payload := json.RawMessage(`{"status":"ok","job_id":"abc-123"}`)
-	status, jobID := parseSyncResult(payload)
+	status, jobID := ParseResult(payload)
 	if status != "ok" || jobID != "abc-123" {
 		t.Fatalf("got (%q,%q), want (ok, abc-123)", status, jobID)
 	}
 
-	status, jobID = parseSyncResult(json.RawMessage(`{}`))
+	status, jobID = ParseResult(json.RawMessage(`{}`))
 	if status != "?" || jobID != "?" {
 		t.Fatalf("missing fields should yield (?,?), got (%q,%q)", status, jobID)
 	}

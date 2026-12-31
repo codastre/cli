@@ -1,4 +1,4 @@
-package cmd
+package render
 
 import (
 	"encoding/json"
@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// renderContracts prints a contract report. Two shapes, same data:
+// Contracts prints a contract report. Two shapes, same data:
 //
 //   - human: the scope, the counts, then the contracts grouped by status and
 //     kind with every party's location;
@@ -20,7 +20,7 @@ import (
 // single repo looks identical to a real finding, so the caveat has to travel
 // with the answer — down a pipe, into a log, in front of an agent that only
 // reads stdout — not beside it.
-func renderContracts(
+func Contracts(
 	w io.Writer,
 	payload json.RawMessage,
 	unmask func(pathToken string, maskKeyRev int) (string, bool),

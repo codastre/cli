@@ -1,4 +1,4 @@
-package cmd
+package branchsync
 
 import (
 	"encoding/json"
@@ -7,9 +7,9 @@ import (
 	"github.com/codastre/cli/internal/masking"
 )
 
-// parseSyncResult extracts status and job_id from a SYNC response envelope,
+// ParseResult extracts status and job_id from a SYNC response envelope,
 // returning "?" for either field that is absent.
-func parseSyncResult(payload json.RawMessage) (status, jobID string) {
+func ParseResult(payload json.RawMessage) (status, jobID string) {
 	var env struct {
 		Status string `json:"status"`
 		JobID  string `json:"job_id"`
@@ -27,7 +27,7 @@ func parseSyncResult(payload json.RawMessage) (status, jobID string) {
 	return status, jobID
 }
 
-// buildDiffTuples converts raw git diff entries into the SYNC wire format
+// DiffTuples converts raw git diff entries into the SYNC wire format
 // (impl-spec §3.1), masking every path before it leaves the machine.
 //
 // Renames are decomposed into a delete(old) + add(new) pair. This realizes the
@@ -40,7 +40,7 @@ func parseSyncResult(payload json.RawMessage) (status, jobID string) {
 // For masking_scheme "hmac" each tuple carries the HMAC path_token and the
 // path_hash tombstone key the server requires. For "none" only the cleartext
 // path_token is sent; the server derives path_hash itself.
-func buildDiffTuples(entries []git.DiffEntry, scheme string, key []byte) []map[string]any {
+func DiffTuples(entries []git.DiffEntry, scheme string, key []byte) []map[string]any {
 	tuples := make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
 		switch e.Status {

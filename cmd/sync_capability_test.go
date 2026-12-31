@@ -2,26 +2,19 @@ package cmd
 
 import (
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-func TestSyncDisabledRecentlyIgnoresRefAndExpires(t *testing.T) {
-	now := time.Now()
-	st := &syncState{ToRef: "feat/a", ToSHA: "aaa", Status: syncDisabled, SyncedAt: now.Add(-time.Minute)}
-	if !syncDisabledRecently(st, now) {
-		t.Fatal("want disabled within the window")
+func newRepoDir(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if syncDisabledRecently(st, now.Add(syncStateTTL)) {
-		t.Fatal("want the window to lapse so a re-enabled server is picked up")
-	}
-	if syncDisabledRecently(&syncState{Status: syncDone, SyncedAt: now}, now) {
-		t.Fatal("a done record is not a disabled one")
-	}
-	if syncDisabledRecently(nil, now) {
-		t.Fatal("no record is not disabled")
-	}
+	return root
 }
 
 func TestBranchSyncDisabledReadsCheckoutState(t *testing.T) {

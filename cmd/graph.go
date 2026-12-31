@@ -8,6 +8,7 @@ import (
 
 	"github.com/codastre/cli/internal/mcpclient"
 	"github.com/codastre/cli/internal/mcpshim"
+	"github.com/codastre/cli/internal/render"
 	"github.com/spf13/cobra"
 )
 
@@ -169,7 +170,7 @@ func runGraph(cmd *cobra.Command, args []string) error {
 	}
 
 	if format == formatJSON {
-		return printJSON(cmd.OutOrStdout(), payload)
+		return render.JSON(cmd.OutOrStdout(), payload)
 	}
 	fmt.Fprintf(cmd.ErrOrStderr(), "target: %s\n", tgt.describe())
 	var unmask func(pathToken string, maskKeyRev int) (string, bool)
@@ -193,7 +194,7 @@ func runGraph(cmd *cobra.Command, args []string) error {
 		_, err := fmt.Fprint(cmd.OutOrStdout(), text)
 		return err
 	}
-	return renderGraphHuman(cmd.OutOrStdout(), payload, unmask)
+	return render.Graph(cmd.OutOrStdout(), payload, unmask)
 }
 
 // graphErrorHint augments known tool errors with an actionable next step.
